@@ -344,6 +344,7 @@
 
     <h3>Novità</h3>
     <div class="changes">
+      <p><b>1.9.1</b> · Il muretto del lungomare ferma le auto: non si sale sopra, a meno che sia davvero basso.</p>
       <p><b>1.9.0</b> · Salvataggi: 3 slot per salvare e riprendere la partita (tasto G o bottone 💾 Salva).</p>
       <p><b>1.8.0</b> · Sakura Sushi: menù da 60 piatti, con gunkan, temaki, sashimi, antipasti, poke, dolci e bevande.</p>
       <p><b>1.7.0</b> · Tante frasi nuove al telefono: argomenti in chiamata, messaggi che cambiano e risposte alle domande degli amici.</p>
@@ -386,7 +387,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.9.0", GAME_DATE = "26 novembre 2026";
+const GAME_VERSION = "1.9.1", GAME_DATE = "5 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -646,6 +647,7 @@ const HOTELS = ["Flamingo", "Ocean Breeze", "Coral Sands", "Palm Royale", "Neon 
   "Paradiso", "Seashell", "Moonlight", "Pink Pearl", "Aqua Vista", "Sea Glass", "Mango Bay", "Lido Deco", "Sand Dollar", "Orchid"];
 
 const solids = [];    // rettangoli {x,z,w,d} non attraversabili
+const doorList = [];  // portoni degli edifici: mete dei passanti
 const outdoorSeats = []; // dove ci si può sedere: {x, z, ry, y}
 const obstacles = []; // cerchi {x,z,r}
 const palmSpots = [];
@@ -861,6 +863,7 @@ for (const sn in STRIPS) for (const [b0, b1] of BLOCKS) {
     else buildDeco(g, { w: lw, h, d: ld, wall: pick(WALLS), trim: pick(TRIMS), glass: pick(GLASSES), neon,
       sign, round: rnd() < 0.3, finSide: rnd() < 0.5 ? -1 : 1 });
     solids.push({ x: g.position.x, z, w: ld, d: lw, h: h + 4 });
+    doorList.push({ strip: sn, z, kind: tower ? "tower" : sign ? "hotel" : "home", name: sign });
     zc += lw + rr(1, 2.5);
   }
 }
