@@ -84,7 +84,7 @@
     background: rgba(13, 8, 32, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   #intro .sheet { width: 780px; max-width: 100%; max-height: 100%; overflow-y: auto; padding: 24px 28px; box-sizing: border-box; }
   #intro .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  #privBtn, #privForm button { font: inherit; font-size: 13px; color: #fff; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 7px 14px; cursor: pointer; }
+  #privBtn, #privForm button, #updBtn { font: inherit; font-size: 13px; color: #fff; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 7px 14px; cursor: pointer; }
   #privBtn { display: block; margin: 12px auto 0; }
   #loadBtn { display: block; width: 100%; margin-top: 10px; padding: 11px; font: 700 15px Poppins, sans-serif; color: #fff; background: none; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
   #privForm { margin-top: 10px; text-align: center; }
@@ -256,6 +256,7 @@
       <h1>Loddo City</h1>
       <span class="ver">Versione <span id="gameVerLong"></span> · <span id="gameDate"></span></span>
     </div>
+    <div class="upd"><button id="updBtn" type="button">🔄 Controlla aggiornamenti</button> <span id="updMsg"></span></div>
     <p class="lead">Sei appena arrivato a <b>South Beach, Miami</b> con $150 in tasca. Trova una casa, un lavoro e degli amici,
       e goditi la vita tra palme, neon e oceano.</p>
 
@@ -392,6 +393,41 @@ document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAM
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
 document.title = `Loddo City ${GAME_VERSION} - Miami Beach`;
+// ================= AGGIORNAMENTI =================
+// Legge la versione pubblicata in index.html (senza cache) e la confronta con quella in gioco.
+const isNewerVer = (a, b) => {
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+};
+function setUpdate(text, label, action) {
+  document.getElementById("updMsg").textContent = text;
+  const btn = document.getElementById("updBtn");
+  btn.textContent = label; btn.disabled = false; btn.onclick = action;
+}
+async function checkUpdate() {
+  if (location.protocol === "file:") { setUpdate("Il controllo funziona solo online.", "🔄 Controlla aggiornamenti", checkUpdate); return; }
+  setUpdate("Controllo in corso…", "🔄 Controlla aggiornamenti", checkUpdate);
+  document.getElementById("updBtn").disabled = true;
+  try {
+    const res = await fetch(`index.html?check=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const m = (await res.text()).match(/const GAME_VERSION = "([\d.]+)"/);
+    if (!m) throw new Error("versione non trovata");
+    if (isNewerVer(m[1], GAME_VERSION)) {
+      setUpdate(`È disponibile la versione ${m[1]}.`, `⬆️ Aggiorna a ${m[1]}`, applyUpdate);
+    } else {
+      setUpdate("Hai già l'ultima versione.", "🔄 Controlla aggiornamenti", checkUpdate);
+    }
+  } catch (e) {
+    setUpdate("Non sono riuscito a controllare: " + e.message, "🔄 Controlla aggiornamenti", checkUpdate);
+  }
+}
+function applyUpdate() {
+  if (!confirm("Ricarico il gioco con la nuova versione. Il progresso non salvato andrà perso: salva prima la partita. Continuo?")) return;
+  location.replace(`index.html?v=${Date.now()}`);
+}
+document.getElementById("updBtn").onclick = checkUpdate;
 const intro = document.getElementById("intro");
 let paused = true; // si parte con le regole aperte
 function openRules() { if (!intro.classList.contains("hidden")) return; intro.classList.remove("hidden"); paused = true; }
@@ -1150,6 +1186,829 @@ const npcs = npcData.map(d => {
   scene.add(H.g);
   return { name: d.name, p: d.p, fr: 0, friend: false, H, g: H.g, tx: H.g.position.x, tz: H.g.position.z, timer: rr(0, 3), moving: false };
 });
+
+// ================= CORTILI, VICOLI E PASSANTI =================
+// Dietro gli isolati c'erano piazzali di cemento vuoti: ora ci sono giardini, mercatini, food truck,
+// parcheggi, campetti e parchi giochi. E la città è piena di passanti che vanno sempre da qualche parte.
+const seedCity = seed; seed = 5150;                   // generatore a parte: il resto della città non cambia
+const outdoorTicks = [];                              // piccole animazioni all'aperto (fontane, altalene, basket...)
+const loc = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+const m4s = (x, y, z, ry, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+  new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz));
+const nearPalm = (x, z, r) => palmSpots.some(p => Math.hypot(p.x - x, p.z - z) < r);
+function floorRect(x0, x1, z0, z1, mat, y) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
+  m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.userData.noCast = true; scene.add(m);
+  return m;
+}
+
+// ---- oggetti ripetuti: un solo InstancedMesh per tipo ----
+const IB = {};
+function batch(name, geo, mat) { IB[name] = { geo, mat, mats: [], cols: [] }; }
+function put1(name, m, col) { IB[name].mats.push(m); IB[name].cols.push(col ?? 0xffffff); }
+const flatMat = o => new THREE.MeshStandardMaterial(Object.assign({ color: 0xffffff, roughness: 0.9, flatShading: true }, o));
+batch("trunk", mergeGeos([[new THREE.CylinderGeometry(0.15, 0.24, 2.6, 7), m4(0, 1.3, 0)]]), flatMat());
+batch("crown", mergeGeos([[new THREE.IcosahedronGeometry(1.6, 0), m4(0, 3.5, 0)], [new THREE.IcosahedronGeometry(1.15, 0), m4(0.95, 3.0, 0.4)],
+  [new THREE.IcosahedronGeometry(1.1, 0), m4(-0.85, 3.1, -0.5)]]), flatMat({ roughness: 0.8 }));
+batch("bench", mergeGeos([[B(2.4, 0.12, 0.7), m4(0, 0.5, 0)], [B(2.4, 0.55, 0.1), m4(0, 0.85, -0.33)],
+  [B(0.12, 0.45, 0.6), m4(-1, 0.22, 0)], [B(0.12, 0.45, 0.6), m4(1, 0.22, 0)]]), flatMat());
+batch("pot", mergeGeos([[new THREE.CylinderGeometry(0.42, 0.3, 0.7, 10), m4(0, 0.35, 0)]]), flatMat());
+batch("bush", mergeGeos([[new THREE.IcosahedronGeometry(0.55, 0), m4(0, 1.0, 0)]]), flatMat({ roughness: 0.8 }));
+batch("flower", new THREE.IcosahedronGeometry(0.15, 0), flatMat({ roughness: 0.6 }));
+batch("fruit", new THREE.IcosahedronGeometry(0.11, 0), flatMat({ roughness: 0.5 }));
+batch("bulb", new THREE.SphereGeometry(0.11, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+batch("wire", B(1, 0.03, 0.03), flatMat({ color: 0x333333 }));
+batch("cloth", B(0.6, 0.75, 0.04), flatMat({ roughness: 1 }));
+batch("bin", mergeGeos([[new THREE.CylinderGeometry(0.3, 0.26, 0.9, 10), m4(0, 0.45, 0)], [new THREE.CylinderGeometry(0.33, 0.33, 0.08, 10), m4(0, 0.92, 0)]]), flatMat());
+batch("paint", B(1, 1, 1), flatMat({ color: 0xf4f4f4 }));
+const GREENS = [0x3f9b3a, 0x4fb33f, 0x2f8a3c, 0x5cbf4a, 0x6abf3c];
+const FLOWERS = [0xff4fa3, 0xffd23f, 0xff7a3d, 0xffffff, 0xb388ff, 0xe63946, 0x22e1ff];
+function addTree(x, z, s) {
+  const m = m4(x, 0, z, 0, rr(0, TAU), 0, s || rr(0.85, 1.2));
+  put1("trunk", m, pick([0x8c6c48, 0x9a7b56, 0x7a5c3e])); put1("crown", m, pick(GREENS));
+  obstacles.push({ x, z, r: 0.35 });
+}
+function flowersAround(x, z, r, n) {
+  for (let i = 0; i < (n || 8); i++) { const a = i / (n || 8) * TAU + rr(-0.2, 0.2); put1("flower", m4(x + Math.cos(a) * r, 0.16, z + Math.sin(a) * r), pick(FLOWERS)); }
+}
+function addPot(x, z) {
+  put1("pot", m4(x, 0, z), pick([0xc8643b, 0xe9c46a, 0x2ec4b6, 0xff9fbf, 0xffffff]));
+  put1("bush", m4(x, 0, z, 0, rr(0, TAU), 0, rr(0.8, 1.1)), pick(GREENS));
+  if (rnd() < 0.6) for (let i = 0; i < 4; i++) put1("flower", m4(x + rr(-0.3, 0.3), rr(1.3, 1.5), z + rr(-0.3, 0.3)), pick(FLOWERS));
+  obstacles.push({ x, z, r: 0.45 });
+}
+function addBench(x, z, ry, say, at) {
+  put1("bench", m4(x, 0, z, 0, ry, 0), pick([0x9b6b43, 0x2ec4b6, 0xff7a3d, 0x7b2ff7, 0x9b6b43]));
+  for (const s of [-0.6, 0.6]) outdoorSeats.push({ x: x + Math.cos(ry) * s, z: z - Math.sin(ry) * s, ry, y: -0.22, say, at });
+}
+
+// ---- materiali dei cortili ----
+const PAVE = [["#e9c9ae", "#dcb393"], ["#f3d3dc", "#e7bccb"], ["#d5eadb", "#bfdcc8"], ["#f4e7c6", "#e3d2a4"], ["#d8e4f3", "#c2d1e7"]].map(([a, b]) => makeCanvas(64, 64, g => {
+  g.fillStyle = a; g.fillRect(0, 0, 64, 64); g.fillStyle = b;
+  for (let y = 0; y < 4; y++) for (let x = -1; x < 2; x++) g.fillRect(x * 32 + (y % 2) * 16 + 1, y * 16 + 1, 30, 14);
+  noise(g, 64, 64, 160, 0.06);
+}));
+const paveMat = (i, w, d) => new THREE.MeshStandardMaterial({ map: texFrom(PAVE[i % PAVE.length], w / 3, d / 3), roughness: 0.9 });
+const lawnCv = makeCanvas(128, 128, g => { g.fillStyle = "#6cc24a"; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 2200, 0.12); });
+const lawnMat = (w, d) => new THREE.MeshStandardMaterial({ map: texFrom(lawnCv, w / 6, d / 6), roughness: 1 });
+
+// ---- murales sul retro dei palazzi ----
+const MURALS = [
+  g => { // tramonto con le palme
+    const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, "#ff4fa3"); gr.addColorStop(0.6, "#ffb347"); gr.addColorStop(1, "#ffe66d");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = "#fff3b0"; g.beginPath(); g.arc(128, 92, 42, 0, TAU); g.fill();
+    g.fillStyle = "#ff8c69"; for (let y = 70; y < 128; y += 9) g.fillRect(80, y, 96, 3);
+    g.fillStyle = "#22a6c9"; g.fillRect(0, 104, 256, 24);
+    g.strokeStyle = "#3a1c4a"; g.fillStyle = "#3a1c4a"; g.lineWidth = 6;
+    for (const [x, h] of [[40, 80], [215, 70]]) {
+      g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + 10, 128 - h / 2, x + 4, 128 - h); g.stroke();
+      for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g.beginPath(); g.ellipse(x + 4 + Math.cos(a) * 16, 128 - h + Math.sin(a) * 6, 18, 4, a, 0, TAU); g.fill(); }
+    }
+  },
+  g => { // onde del mare
+    g.fillStyle = "#bde0fe"; g.fillRect(0, 0, 256, 128);
+    ["#90e0ef", "#3fe0d0", "#17b3c9", "#0b6fa4"].forEach((c, i) => {
+      g.fillStyle = c; g.beginPath(); g.moveTo(0, 128);
+      for (let x = 0; x <= 256; x += 8) g.lineTo(x, 40 + i * 22 + Math.sin(x * 0.05 + i) * 10);
+      g.lineTo(256, 128); g.fill();
+    });
+    g.fillStyle = "#fff"; for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(rnd() * 256, 50 + rnd() * 70, 3, 0, TAU); g.fill(); }
+  },
+  g => { // fenicotteri
+    g.fillStyle = "#2ec4b6"; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = "#7bc950"; for (let i = 0; i < 8; i++) { g.beginPath(); g.ellipse(i * 36, 120, 26, 12, 0.4, 0, TAU); g.fill(); }
+    for (const x of [70, 180]) {
+      g.fillStyle = "#ff8fb8"; g.beginPath(); g.ellipse(x, 70, 26, 16, -0.2, 0, TAU); g.fill();
+      g.strokeStyle = "#ff8fb8"; g.lineWidth = 7; g.beginPath(); g.moveTo(x + 18, 62); g.quadraticCurveTo(x + 34, 40, x + 22, 22); g.stroke();
+      g.beginPath(); g.arc(x + 22, 20, 8, 0, TAU); g.fill();
+      g.fillStyle = "#222"; g.beginPath(); g.moveTo(x + 28, 20); g.lineTo(x + 38, 28); g.lineTo(x + 28, 25); g.fill();
+      g.strokeStyle = "#ff5c8a"; g.lineWidth = 3; g.beginPath(); g.moveTo(x, 84); g.lineTo(x, 118); g.moveTo(x + 6, 84); g.lineTo(x + 14, 100); g.lineTo(x + 6, 118); g.stroke();
+    }
+  },
+  g => { // scritta Miami Beach
+    const gr = g.createLinearGradient(0, 0, 256, 128); gr.addColorStop(0, "#7b2ff7"); gr.addColorStop(1, "#22e1ff");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = "rgba(255,255,255,.5)"; for (let i = 0; i < 25; i++) g.fillRect(rnd() * 256, rnd() * 128, 2, 2);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 58px Arial Black, sans-serif";
+    g.lineWidth = 8; g.strokeStyle = "#fff"; g.strokeText("MIAMI", 128, 52); g.fillStyle = "#ff4fa3"; g.fillText("MIAMI", 128, 52);
+    g.font = "700 24px Arial, sans-serif"; g.fillStyle = "#ffe74c"; g.fillText("~ BEACH ~", 128, 100);
+  },
+  g => { // archi art déco
+    g.fillStyle = "#fff1b8"; g.fillRect(0, 0, 256, 128);
+    ["#ff7a3d", "#ff4fa3", "#22e1ff", "#2ec4b6", "#fff1b8"].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(128, 128, 120 - i * 22, Math.PI, TAU); g.fill(); });
+    g.fillStyle = "#1d3557"; for (let x = 0; x < 256; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 16, 14); g.lineTo(x + 32, 0); g.fill(); }
+  },
+  g => { // pesci e bolle
+    g.fillStyle = "#1d6fa5"; g.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 7; i++) {
+      const x = 20 + i * 34 + rnd() * 10, y = 20 + rnd() * 90, c = pick(["#ffd23f", "#ff7a3d", "#ff4fa3", "#9be564", "#22e1ff"]);
+      g.fillStyle = c; g.beginPath(); g.ellipse(x, y, 14, 8, 0, 0, TAU); g.fill();
+      g.beginPath(); g.moveTo(x - 12, y); g.lineTo(x - 24, y - 8); g.lineTo(x - 24, y + 8); g.fill();
+      g.fillStyle = "#111"; g.beginPath(); g.arc(x + 7, y - 2, 2, 0, TAU); g.fill();
+    }
+    g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 2; for (let i = 0; i < 14; i++) { g.beginPath(); g.arc(rnd() * 256, rnd() * 128, 2 + rnd() * 4, 0, TAU); g.stroke(); }
+  },
+  g => { // fiori di ibisco
+    g.fillStyle = "#ffd23f"; g.fillRect(0, 0, 256, 128);
+    for (const [x, y, c] of [[50, 60, "#e63946"], [130, 70, "#ff4fa3"], [210, 55, "#ff7a3d"]]) {
+      g.fillStyle = "#4fb33f"; g.beginPath(); g.ellipse(x - 26, y + 30, 22, 9, -0.6, 0, TAU); g.fill();
+      g.fillStyle = c; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; g.beginPath(); g.ellipse(x + Math.cos(a) * 18, y + Math.sin(a) * 18, 18, 12, a, 0, TAU); g.fill(); }
+      g.fillStyle = "#fff3b0"; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill();
+    }
+  },
+  g => { // Loddo City col cuore
+    g.fillStyle = "#ffe0ec"; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = "#ff9fbf"; for (let i = 0; i < 18; i++) { const x = rnd() * 256, y = rnd() * 128; g.beginPath(); g.arc(x - 3, y, 4, 0, TAU); g.arc(x + 3, y, 4, 0, TAU); g.moveTo(x - 7, y + 1); g.lineTo(x, y + 9); g.lineTo(x + 7, y + 1); g.fill(); }
+    g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 40px Arial Black, sans-serif";
+    g.lineWidth = 6; g.strokeStyle = "#fff"; g.strokeText("LODDO CITY", 128, 64); g.fillStyle = "#7b2ff7"; g.fillText("LODDO CITY", 128, 64);
+  }
+];
+const muralMats = MURALS.map(draw => { const t = new THREE.CanvasTexture(makeCanvas(256, 128, draw)); t.anisotropy = MAX_ANISO; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }); });
+
+// ---- mete dei passanti ----
+const SHOPS = [], HOMES = [], STANDS = [], PARK_SPOTS = [];
+const peds = [];
+const NAMES = ["Marco", "Chiara", "Diego", "Sofia", "Pedro", "Maria", "Tom", "Lily", "Carlos", "Emma", "Jamal", "Rosa", "Ken", "Yuki", "Omar",
+  "Nina", "Leo", "Zoe", "Hugo", "Ines", "Raul", "Gaia", "Sam", "Alba", "Iván", "Greta", "Malik", "Lucía"];
+const idlers = [];   // venditori fermi dietro il banco
+const SHIRTS = [0xff4fa3, 0x22e1ff, 0xffd23f, 0xffffff, 0x7b2ff7, 0xff7a3d, 0x2ec4b6, 0xe63946, 0x1d3557, 0x9be564, 0xf4a261, 0x90e0ef];
+const randLook = () => ({ shirt: pick(SHIRTS), pants: pick([0x264653, 0xf4f1de, 0x1d3557, 0xe9c46a, 0x6c757d, 0x3a86ff, 0x8d6e63]),
+  hair: pick([0x111111, 0x3d2b1f, 0xb5651d, 0xe6c76e, 0x555555, 0x8b2e16, 0xdddddd]), skin: pick([0xf5cba7, 0xffdbac, 0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524]),
+  shoes: pick([0xffffff, 0x222222, 0x22e1ff, 0xff4fa3]), shades: rnd() < 0.25 });
+function idler(x, z, ry, look, scale) {
+  const H = makeHuman(look || randLook()); H.g.position.set(x, 0, z); H.g.rotation.y = ry;
+  if (scale) H.g.scale.setScalar(scale);
+  scene.add(H.g); idlers.push({ H, ph: rr(0, TAU) }); return H;
+}
+outdoorTicks.push(t => idlers.forEach(h => { h.H.armR.rotation.x = -0.25 - 0.35 * Math.max(0, Math.sin(t * 1.3 + h.ph)); h.H.armL.rotation.x = -0.2; }));
+
+function fountain(x, z) {
+  add(new THREE.CylinderGeometry(2.2, 2.4, 0.6, 20), 0xf4efe6, x, 0.3, z);
+  add(new THREE.CylinderGeometry(2.0, 2.0, 0.05, 20), M(0x4fc3f7, { roughness: 0.1, transparent: true, opacity: 0.85 }), x, 0.56, z).userData.noCast = true;
+  add(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 10), 0xf4efe6, x, 1.1, z);
+  add(new THREE.CylinderGeometry(0.9, 0.5, 0.25, 14), 0xf4efe6, x, 1.9, z);
+  const jet = add(new THREE.ConeGeometry(0.45, 1.3, 10, 1, true), M(0xbfeeff, { transparent: true, opacity: 0.6, side: THREE.DoubleSide }), x, 2.65, z);
+  jet.userData.noShadow = true;
+  outdoorTicks.push(t => { jet.scale.set(1 + 0.08 * Math.sin(t * 9), 1 + 0.18 * Math.sin(t * 6), 1 + 0.08 * Math.sin(t * 9)); });
+  obstacles.push({ x, z, r: 2.4 });
+  for (let k = 0; k < 4; k++) {
+    const a = k / 4 * TAU + 0.4;
+    STANDS.push({ x: x + Math.cos(a) * 3, z: z + Math.sin(a) * 3, ry: Math.atan2(-Math.cos(a), -Math.sin(a)), dwell: [8, 18],
+      say: "Vado a riposarmi vicino alla fontana.", at: "Il rumore dell'acqua mi rilassa tantissimo." });
+  }
+}
+
+function garden(Z, x0, x1, z0, z1, grass) {
+  const W = x1 - x0, cx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  if (grass) floorRect(x0, x1, z0, z1, lawnMat(W, z1 - z0), 0.04);
+  const fnt = W >= 9;
+  if (fnt) fountain(cx, mz);
+  const cols = [];
+  if (W < 13) cols.push(cx); else for (let x = x0 + 4; x <= x1 - 3; x += 7.5) cols.push(x);
+  for (const tx of cols) for (let z = z0 + 4; z < z1 - 2; z += rr(8, 11)) {
+    if (fnt && Math.abs(z - mz) < 5.5 && Math.abs(tx - cx) < 5) continue;
+    const x = tx + rr(-0.8, 0.8);
+    addTree(x, z); if (rnd() < 0.6) flowersAround(x, z, 1.4);
+  }
+  // panchine sul bordo verso il passaggio, rivolte verso chi passa
+  const bx = Z.toLane < 0 ? x0 + 0.6 : x1 - 0.6, bry = Z.toLane * Math.PI / 2;
+  for (let z = z0 + 7; z < z1 - 4; z += 12) addBench(bx, z, bry, "Vado a sedermi in giardino, all'ombra degli alberi.", "Si sta così bene qui all'ombra!");
+}
+
+function stall(x, z, ry, awn) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+  add(B(3, 0.9, 1.1), 0xa47148, 0, 0.45, 0, g);
+  add(B(3.1, 0.06, 1.2), 0xf4efe6, 0, 0.93, 0, g);
+  for (let i = -1; i <= 1; i++) {
+    add(B(0.85, 0.2, 0.75), 0xc9a36b, i * 0.95, 1.06, 0.1, g);
+    const col = pick([0xe63946, 0xff9f1c, 0xffd23f, 0x7bc950, 0x7b2ff7, 0xff6f91]);
+    for (let k = 0; k < 6; k++) { const [wx, wz] = loc(x, z, ry, i * 0.95 + (k % 3 - 1) * 0.24, 0.1 + (k < 3 ? -0.15 : 0.15)); put1("fruit", m4(wx, 1.25, wz), col); }
+  }
+  for (const [px, pz] of [[-1.45, -0.5], [1.45, -0.5], [-1.45, 0.5], [1.45, 0.5]]) add(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 6), 0xdddddd, px, 1.25, pz, g);
+  const roof = new THREE.Mesh(B(3.4, 0.08, 1.9), awningMat(awn, 3.4)); roof.position.set(0, 2.55, 0.1); roof.rotation.x = 0.18; g.add(roof);
+  const [vx, vz] = loc(x, z, ry, 0, -1.0); idler(vx, vz, ry);
+  for (const s of [-0.9, 0.9]) { const [ox, oz] = loc(x, z, ry, s, 0); obstacles.push({ x: ox, z: oz, r: 0.7 }); }
+  const [cx2, cz2] = loc(x, z, ry, rr(-0.6, 0.6), 1.35);
+  STANDS.push({ x: cx2, z: cz2, ry: ry + Math.PI, dwell: [6, 12], carry: "spesa",
+    say: "Vado al mercatino a comprare la frutta fresca.", at: "Guarda che belle pesche! Ne prendo un chilo." });
+}
+function market(Z, x0, x1, z0, z1) {
+  const ry = Z.toLane * Math.PI / 2, sx = Z.toLane < 0 ? x0 + 1.3 : x1 - 1.3;
+  let n = 0;
+  for (let z = z0 + 4; z < z1 - 3 && n < 5; z += 7, n++) stall(sx, z, ry, pick(NEONS));
+  if (x1 - x0 > 9) for (let z = z0 + 7; z < z1 - 3; z += 10) addTree(Z.toLane < 0 ? x1 - 2 : x0 + 2, z);
+}
+
+const FOODS = [
+  { label: "GELATI", body: 0xffc8dd, trim: "#ff4fa3", carry: "gelato", say: "Vado a prendermi un gelato al furgoncino!", at: "Fragola e cioccolato, il mio gusto preferito!" },
+  { label: "TACOS", body: 0xffd23f, trim: "#2a9d8f", say: "Che fame! Vado a mangiare dei tacos.", at: "Due tacos con il guacamole, per favore!" },
+  { label: "CUBANO", body: 0x90e0ef, trim: "#1d3557", say: "Vado a mangiare un panino cubano al food truck.", at: "Il panino cubano più buono di Miami!" },
+  { label: "LIMONATA", body: 0xfff1b8, trim: "#ff7a3d", carry: "bibita", say: "Fa caldo! Vado a bere una limonata fresca.", at: "Una limonata ghiacciata, che sete!" }
+];
+let foodIdx = 0;
+function foodTruck(Z, x0, x1, z0, z1) {
+  const F = FOODS[foodIdx++ % FOODS.length], ry = Z.toLane * Math.PI / 2, mz = (z0 + z1) / 2;
+  const x = Z.toLane < 0 ? x0 + 1.5 : x1 - 1.5, z = mz - 5;
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+  const body = M(F.body, { roughness: 0.5 });
+  add(B(6, 1.1, 2.4), body, 0, 1.05, 0, g);                       // parte bassa
+  add(B(6, 1.3, 0.1), body, 0, 2.25, -1.15, g);                    // retro
+  for (const s of [-1, 1]) add(B(1.6, 1.3, 2.4), body, s * 2.2, 2.25, 0, g);
+  add(B(6.1, 0.15, 2.5), 0xffffff, 0, 2.95, 0, g);                 // tetto
+  add(B(1.6, 1.7, 2.3), body, 3.7, 1.35, 0, g);                    // cabina
+  add(B(0.08, 0.7, 2.0), GLASS_DARK, 4.5, 1.75, 0, g);
+  add(B(2.8, 0.08, 0.5), 0xdddddd, 0, 1.62, 1.4, g);               // bancone
+  const aw = new THREE.Mesh(B(3, 0.08, 1.2), awningMat(parseInt(F.trim.slice(1), 16), 3)); aw.position.set(0, 3.0, 1.75); aw.rotation.x = 0.3; g.add(aw);
+  for (const [wx, wz] of [[2.6, 1.15], [2.6, -1.15], [-2, 1.15], [-2, -1.15]]) add(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12), 0x1b1b1b, wx, 0.42, wz, g).rotation.x = Math.PI / 2;
+  const sign = signPlane(F.label, 2.8, 0.7, "#ffffff", F.trim); sign.position.set(0, 3.45, 0.9); g.add(sign);
+  add(B(3, 0.8, 0.06), 0xffffff, 0, 3.45, 0.86, g);
+  const [vx, vz] = loc(x, z, ry, 0, 0.2); const V = idler(vx, vz, ry); V.g.position.y = 0.55;
+  for (const s of [-2.2, 0, 2.2]) { const [ox, oz] = loc(x, z, ry, s, 0); obstacles.push({ x: ox, z: oz, r: 1.25 }); }
+  for (const s of [-0.7, 0.7]) {
+    const [cx2, cz2] = loc(x, z, ry, s, 2.1);
+    STANDS.push({ x: cx2, z: cz2, ry: ry + Math.PI, dwell: [6, 10], carry: F.carry, say: F.say, at: F.at });
+  }
+  // tavolini con l'ombrellone
+  const tx = (x0 + x1) / 2 - Z.toLane * 1.5;
+  for (let tz = mz + 2; tz < z1 - 2; tz += 5) {
+    const col = pick(NEONS);
+    add(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 14), 0xffffff, tx, 0.78, tz);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.78, 6), 0x555555, tx, 0.39, tz);
+    add(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), 0xdddddd, tx, 1.2, tz);
+    add(new THREE.ConeGeometry(1.4, 0.5, 10), col, tx, 2.45, tz);
+    for (const s of [-1, 1]) {
+      add(B(0.45, 0.5, 0.45), col, tx, 0.25, tz + s * 0.9);
+      outdoorSeats.push({ x: tx, z: tz + s * 0.9, ry: s < 0 ? 0 : Math.PI, y: -0.3, say: `Vado a mangiare qualcosa al furgoncino ${F.label}.`, at: "Si mangia benissimo qui all'aperto!" });
+    }
+    obstacles.push({ x: tx, z: tz, r: 0.5 });
+  }
+}
+
+let parkedLeft = 12;
+function parking(Z, x0, x1, z0, z1) {
+  const W = x1 - x0;
+  floorRect(x0, x1, z0, z1, new THREE.MeshStandardMaterial({ map: texFrom(asphaltCv, W / 6, (z1 - z0) / 6), roughness: 0.9 }), 0.035);
+  const rows = W >= 11 ? [x0 + 2.6, x1 - 2.6] : [Z.toLane < 0 ? x0 + 2.6 : x1 - 2.6];
+  for (const rx of rows) for (let z = z0 + 1.8; z < z1 - 1.5; z += 3.2) {
+    put1("paint", m4s(rx, 0.045, z - 1.6, 0, 4.6, 0.02, 0.12));
+    if (rnd() < 0.5 && parkedLeft > 0) {
+      parkedLeft--;
+      const c = { g: buildCar(pick(CAR_COLORS), rnd() < 0.3), axis: "z", lane: 0, pos: 0, dir: 1, sp: 0, v: 0, parked: true };
+      c.g.position.set(rx, 0, z); c.g.rotation.y = rnd() < 0.5 ? 0 : Math.PI; cars.push(c);
+    }
+  }
+}
+
+function playground(Z, x0, x1, z0, z1) {
+  const cx = (x0 + x1) / 2, mz = (z0 + z1) / 2, len = Math.min(z1 - z0, 32), pz0 = mz - len / 2, pz1 = mz + len / 2;
+  floorRect(x0 + 0.3, x1 - 0.3, pz0, pz1, M(0x5cc8b0, { roughness: 1 }), 0.045);
+  // altalena: i bambini dondolano davvero
+  const sz = pz0 + 5;
+  for (const s of [-1, 1]) for (const k of [-1, 1]) add(new THREE.CylinderGeometry(0.07, 0.07, 2.9, 6), 0xff4fa3, cx + k * 0.7, 1.35, sz + s * 2, null).rotation.z = -k * 0.25;
+  add(new THREE.CylinderGeometry(0.07, 0.07, 4.2, 6), 0xff4fa3, cx, 2.7, sz).rotation.x = Math.PI / 2;
+  for (const s of [-0.9, 0.9]) {
+    const pv = new THREE.Group(); pv.position.set(cx, 2.7, sz + s); scene.add(pv);
+    for (const r of [-0.25, 0.25]) add(B(0.03, 2.15, 0.03), 0x555555, 0, -1.07, r, pv);
+    add(B(0.4, 0.06, 0.6), 0xffd23f, 0, -2.15, 0, pv);
+    if (s < 0 || rnd() < 0.6) {
+      const kid = makeHuman(randLook()); kid.g.scale.setScalar(0.62); kid.g.rotation.y = Math.PI / 2; kid.g.position.set(-0.05, -2.6, 0); pv.add(kid.g);
+      kid.legL.rotation.x = kid.legR.rotation.x = -1.5; kid.armL.rotation.x = kid.armR.rotation.x = -2.5;
+    }
+    const ph = rr(0, TAU);
+    outdoorTicks.push(t => { pv.rotation.z = 0.5 * Math.sin(t * 2.3 + ph); });
+  }
+  // scivolo
+  const lz = mz + 2, col = pick([0xff7a3d, 0x22e1ff, 0x7b2ff7]);
+  add(B(1.4, 0.12, 1.4), 0xffd23f, cx - 1, 1.6, lz);
+  for (const [a, b] of [[-0.65, -0.65], [-0.65, 0.65], [0.65, -0.65], [0.65, 0.65]]) add(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), 0xffffff, cx - 1 + a, 0.8, lz + b);
+  for (let y = 0.3; y < 1.6; y += 0.32) add(B(0.08, 0.06, 1.0), 0xffffff, cx - 1.85 + (y / 1.6) * 0.15, y, lz);
+  const ch = add(B(3.3, 0.08, 0.9), col, cx + 1.15, 0.9, lz); ch.rotation.z = -Math.atan2(1.5, 3);
+  for (const s of [-0.45, 0.45]) add(B(3.3, 0.25, 0.05), col, cx + 1.15, 1.0, lz + s).rotation.z = -Math.atan2(1.5, 3);
+  // sabbiera
+  const bz = pz1 - 5;
+  for (const [w, d, ox, oz] of [[4, 0.25, 0, -2], [4, 0.25, 0, 2], [0.25, 4, -2, 0], [0.25, 4, 2, 0]]) add(B(w, 0.35, d), 0xa47148, cx + ox, 0.17, bz + oz);
+  floorRect(cx - 1.9, cx + 1.9, bz - 1.9, bz + 1.9, M(0xf3e2b3, { roughness: 1 }), 0.12);
+  add(new THREE.CylinderGeometry(0.2, 0.15, 0.3, 10), 0xe63946, cx + 0.8, 0.3, bz - 0.6);
+  // bambini che giocano: salgono sullo scivolo e scendono, poi vanno a scavare nella sabbia
+  const kidGoals = [
+    { x: cx + 2.7, z: lz, dwell: [1, 2], say: "Vado sullo scivolo! Wiii!", at: "Ancora! Ancora un'altra volta!",
+      path: [[cx - 2.3, lz], [cx - 1.2, lz, 1.66, { sp: 0.45 }], [cx + 2.7, lz, 0, { sp: 2.2, sit: true }]] },
+    { x: cx + rr(-1, 1), z: bz + rr(-1, 1), y: -0.45, pose: "dig", dwell: [5, 10], say: "Vado a fare un castello di sabbia!", at: "Sto costruendo un castello enorme!" },
+    { x: cx + rr(-1, 1), z: bz + rr(-1, 1), y: -0.45, pose: "dig", dwell: [5, 10], say: "Vado a scavare una buca nella sabbia!", at: "Sto cercando un tesoro!" }
+  ];
+  for (let i = 0; i < 2; i++) {
+    const p = addPed({ scale: 0.62, direct: true, speed: 2.6, kid: true, pick: () => pick(kidGoals), name: pick(["Tommy", "Lola", "Pablo", "Mia", "Nico", "Bea"]) });
+    p.g.position.set(cx + rr(-1, 1), 0, bz + rr(-3, -2.5));
+  }
+  // panchine per i genitori
+  const bx = Z.toLane < 0 ? x0 + 0.6 : x1 - 0.6;
+  for (const z of [pz0 + 10, pz1 - 10]) addBench(bx, z, -Z.toLane * Math.PI / 2, "Porto i bambini al parco giochi.", "Guardo i bimbi che giocano: quanta energia!");
+  obstacles.push({ x: cx, z: sz, r: 1.6 }, { x: cx - 1, z: lz, r: 1.1 });
+}
+
+const courtCv = makeCanvas(128, 240, g => {
+  g.fillStyle = "#e07a3a"; g.fillRect(0, 0, 128, 240);
+  g.fillStyle = "#3a86ff"; g.fillRect(40, 4, 48, 42); g.fillRect(40, 194, 48, 42);
+  g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(4, 4, 120, 232);
+  g.beginPath(); g.moveTo(4, 120); g.lineTo(124, 120); g.stroke();
+  g.beginPath(); g.arc(64, 120, 18, 0, TAU); g.stroke();
+  g.beginPath(); g.arc(64, 14, 50, 0, Math.PI); g.stroke(); g.beginPath(); g.arc(64, 226, 50, Math.PI, TAU); g.stroke();
+  g.strokeRect(40, 4, 48, 42); g.strokeRect(40, 194, 48, 42);
+});
+function court(Z, x0, x1, z0, z1) {
+  const cx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  floorRect(cx - 7.5, cx + 7.5, mz - 14, mz + 14, new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(courtCv), roughness: 0.8 }), 0.05);
+  const rims = [];
+  for (const s of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.1, 0.12, 3.5, 8), 0x444444, cx, 1.75, mz + s * 14.4);
+    add(B(0.1, 0.1, 0.6), 0x444444, cx, 3.45, mz + s * 14.1);
+    add(B(1.8, 1.1, 0.08), 0xffffff, cx, 3.45, mz + s * 13.8);
+    add(B(0.6, 0.45, 0.09), 0xe63946, cx, 3.25, mz + s * 13.8);
+    add(new THREE.TorusGeometry(0.24, 0.03, 6, 14), 0xff5a1f, cx, 3.05, mz + s * 13.5).rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.24, 0.15, 0.4, 10, 1, true), M(0xffffff, { transparent: true, opacity: 0.6, side: THREE.DoubleSide }), cx, 2.83, mz + s * 13.5);
+    obstacles.push({ x: cx, z: mz + s * 14.4, r: 0.3 });
+    rims.push([cx, 3.1, mz + s * 13.5]);
+  }
+  const players = [0, 1, 2].map(() => {
+    const H = makeHuman(randLook()); H.g.scale.setScalar(0.88); H.g.position.set(cx + rr(-5, 5), 0, mz + rr(-10, 10)); scene.add(H.g);
+    return { H, tx: H.g.position.x, tz: H.g.position.z, t: 0 };
+  });
+  const ball = add(new THREE.SphereGeometry(0.2, 10, 8), 0xe8702a, cx, 0.3, mz);
+  let holder = 0, fly = null, next = 2;
+  outdoorTicks.push((t, dt) => {
+    if (Math.abs(player.position.x - cx) > 150 || Math.abs(player.position.z - mz) > 150) return;
+    players.forEach(p => {
+      const g = p.H.g;
+      p.t -= dt;
+      if (p.t <= 0) { p.tx = cx + rr(-6, 6); p.tz = mz + rr(-12, 12); p.t = rr(1, 3); }
+      const dx = p.tx - g.position.x, dz = p.tz - g.position.z, d = Math.hypot(dx, dz), mv = d > 0.2;
+      if (mv) { const s = Math.min(d, 3.4 * dt); g.position.x += dx / d * s; g.position.z += dz / d * s; g.rotation.y = Math.atan2(dx, dz); }
+      animateHuman(p.H, mv, dt, 0.9);
+    });
+    if (fly) {
+      fly.t += dt;
+      const k = Math.min(1, fly.t / fly.dur);
+      ball.position.set(fly.a[0] + (fly.b[0] - fly.a[0]) * k, fly.a[1] + (fly.b[1] - fly.a[1]) * k + 4 * fly.h * k * (1 - k), fly.a[2] + (fly.b[2] - fly.a[2]) * k);
+      if (k >= 1) {
+        if (fly.to === null) { // canestro (o quasi): la palla torna a chi è più vicino
+          let j = 0, bd = Infinity; players.forEach((p, i) => { const d = Math.hypot(p.H.g.position.x - fly.b[0], p.H.g.position.z - fly.b[2]); if (d < bd) { bd = d; j = i; } });
+          const q = players[j].H.g.position;
+          fly = { a: fly.b, b: [q.x, 1.1, q.z], h: 0.4, t: 0, dur: 0.8, to: j };
+        } else { holder = fly.to; fly = null; next = rr(1.5, 3.5); }
+      }
+      return;
+    }
+    const g = players[holder].H.g;
+    ball.position.set(g.position.x + Math.sin(g.rotation.y) * 0.5, 0.2 + Math.abs(Math.sin(t * 7)) * 0.8, g.position.z + Math.cos(g.rotation.y) * 0.5);
+    next -= dt;
+    if (next <= 0) {
+      if (rnd() < 0.45) { const r = rims[g.position.z < mz ? 0 : 1]; fly = { a: [ball.position.x, 1.8, ball.position.z], b: r, h: 2.2, t: 0, dur: 1.1, to: null }; }
+      else { const j = (holder + 1 + Math.floor(rnd() * 2)) % 3, q = players[j].H.g.position; fly = { a: [ball.position.x, 1.2, ball.position.z], b: [q.x, 1.1, q.z], h: 0.8, t: 0, dur: 0.7, to: j }; }
+    }
+  });
+  const sx = Z.toLane < 0 ? cx - 8.3 : cx + 8.3;
+  for (const dz of [-6, 0, 6]) STANDS.push({ x: sx, z: mz + dz, ry: -Z.toLane * Math.PI / 2, dwell: [10, 20],
+    say: "Vado a vedere la partita di basket al campetto!", at: "Forza! Che canestro incredibile!" });
+}
+
+// ---- i cortili, isolato per isolato ----
+function backSpan(xa, xb, z0, z1, west) {
+  const mid = (xa + xb) / 2; let lo = xa, hi = xb;
+  for (const s of solids) {
+    if (s.z + s.d / 2 < z0 || s.z - s.d / 2 > z1 || s.x + s.w / 2 < xa || s.x - s.w / 2 > xb) continue;
+    if (!west && s.x < mid) lo = Math.max(lo, s.x + s.w / 2); else hi = Math.min(hi, s.x - s.w / 2);
+  }
+  return [lo, hi];
+}
+const lanes = [];   // percorsi pedonali nord-sud {x | fx(z), z0, z1}
+const mkLane = (x, z0 = -248, z1 = 248, fx) => { const l = { x, z0, z1, fx }; lanes.push(l); return l; };
+const laneX = (l, z) => l.fx ? l.fx(z) : l.x;
+const LANE = {
+  oceanW: mkLane(48.8), oceanE: mkLane(67), collE: mkLane(1), collW: mkLane(-21), washE: mkLane(-79), washW: mkLane(-101),
+  parco: mkLane(79, -248, 248, z => 79 + 5.5 * Math.sin(z * 0.035))
+};
+const STREET_LANES = [LANE.oceanW, LANE.oceanE, LANE.collE, LANE.collW, LANE.washE, LANE.washW, LANE.parco];
+
+const zones = [];
+BLOCKS.forEach(([b0, b1]) => {
+  for (const [xa, xb] of [[3, 47], [-77, -23]]) {
+    const [lo, hi] = backSpan(xa, xb, b0 + 1, b1 - 1);
+    zones.push({ x0: lo + 0.3, x1: hi - 0.3, b0, b1, alley: true, xa, xb });
+  }
+  if (b0 !== -175) { const [, hi] = backSpan(-195, -103, b0 + 1, b1 - 1, true); zones.push({ x0: -194, x1: hi - 0.3, b0, b1 }); }
+});
+const ZK = ["giardino", "mercato", "giochi", "food", "parcheggio", "campetto"];
+const FITS = { giardino: 3, mercato: 4.6, food: 7, giochi: 8, parcheggio: 5.4, campetto: 15.5 };
+const BUILD = { giardino: (Z, a, b, c, d) => garden(Z, a, b, c, d, true), mercato: market, food: foodTruck, giochi: playground, parcheggio: parking, campetto: court };
+let zk = 0;
+zones.forEach((Z, zi) => {
+  const { b0, b1 } = Z, width = Z.x1 - Z.x0;
+  if (width < 1.6) return;                         // palazzi attaccati: niente vicolo
+  const narrow = width < 5;
+  Z.toLane = Z.alley ? -1 : 1;
+  Z.lane = mkLane(narrow ? (Z.x0 + Z.x1) / 2 : Z.alley ? Z.x0 + 1.5 : Z.x1 - 1.5, b0 - 1, b1 + 1);
+  if (Z.alley) floorRect(Z.x0 - 0.3, Z.x1 + 0.3, b0 + 0.2, b1 - 0.2, paveMat(zi, width, b1 - b0), 0.022);
+  else {
+    floorRect(Z.x0, Z.x1 - 3, b0 + 0.2, b1 - 0.2, lawnMat(width, b1 - b0), 0.022);
+    floorRect(Z.x1 - 3, Z.x1 + 0.3, b0 + 0.2, b1 - 0.2, paveMat(zi, 3.3, b1 - b0), 0.022);
+  }
+  // vasi, cestini e un cassonetto lungo il muro del passaggio
+  if (!narrow) {
+    const wx = Z.toLane < 0 ? Z.x0 + 0.15 : Z.x1 - 0.15;
+    for (let z = b0 + 4; z < b1 - 6; z += 7) {
+      if (rnd() < 0.75) addPot(wx, z);
+      else { put1("bin", m4(wx, 0, z), pick([0x2a9d8f, 0x3a86ff, 0xffd23f])); obstacles.push({ x: wx, z, r: 0.35 }); }
+    }
+    const dx = Z.toLane < 0 ? Z.x0 + 0.25 : Z.x1 - 0.25;
+    add(B(1.0, 1.2, 2.0), pick([0x2a9d8f, 0x264653, 0x3a86ff]), dx, 0.6, b1 - 3.5);
+    add(B(1.05, 0.08, 2.05), 0x1b1b1b, dx, 1.24, b1 - 3.5);
+    obstacles.push({ x: dx, z: b1 - 4, r: 0.6 }, { x: dx, z: b1 - 3, r: 0.6 });
+  }
+  if (Z.alley) {
+    // murales sul retro dei palazzi bassi
+    const mid = (Z.xa + Z.xb) / 2;
+    for (const s of solids) {
+      if (s.z < b0 || s.z > b1 || s.x < Z.xa - 12 || s.x > Z.xb + 12 || s.h > 34 || s.d < 9 || rnd() > 0.5) continue;
+      const west = s.x < mid, mw = Math.min(s.d - 3, 15), mh = Math.min(s.h - 6, 7.5);
+      if (mh < 3) continue;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), pick(muralMats));
+      m.position.set(west ? s.x + s.w / 2 + 0.06 : s.x - s.w / 2 - 0.06, 0.4 + mh / 2, s.z);
+      m.rotation.y = west ? Math.PI / 2 : -Math.PI / 2; m.userData.noCast = true; scene.add(m);
+    }
+    // festoni di lampadine colorate da un muro all'altro, e panni stesi più in alto
+    const xl = Z.x0 - 0.3, xr = Z.x1 + 0.3;
+    if (xr - xl < 30) {
+      for (let z = b0 + 4, k = 0; z < b1 - 6; z += 8, k++) {
+        const za = z + (k % 2) * 4, zb = z + 4 - (k % 2) * 4, N = 8;
+        let px = xl, py = 5.2, pz = za;
+        for (let i = 1; i <= N; i++) {
+          const f = i / N, x = xl + (xr - xl) * f, y = 5.2 - 0.7 * Math.sin(Math.PI * f), zz = za + (zb - za) * f;
+          const len = Math.hypot(x - px, y - py, zz - pz);
+          const mtx = new THREE.Matrix4().lookAt(new THREE.Vector3(px, py, pz), new THREE.Vector3(x, y, zz), new THREE.Vector3(0, 1, 0));
+          const q = new THREE.Quaternion().setFromRotationMatrix(mtx).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)));
+          put1("wire", new THREE.Matrix4().compose(new THREE.Vector3((x + px) / 2, (y + py) / 2, (zz + pz) / 2), q, new THREE.Vector3(len, 1, 1)));
+          if (i < N) put1("bulb", m4(x, y - 0.12, zz), pick([0xffe74c, 0xff4fa3, 0x22e1ff, 0x7cff6b, 0xff7a3d, 0xffffff]));
+          px = x; py = y; pz = zz;
+        }
+      }
+      if (xr - xl < 16) for (let z = b0 + 9; z < b1 - 6; z += 14) {
+        put1("wire", m4s((xl + xr) / 2, 8.6, z, 0, xr - xl, 1, 1));
+        for (let x = xl + 0.8; x < xr - 0.6; x += rr(0.7, 1.3)) if (rnd() < 0.7) put1("cloth", m4(x, 8.2, z), pick([0xffffff, 0xff4fa3, 0x22e1ff, 0xffd23f, 0x2ec4b6, 0xe63946, 0xb388ff]));
+      }
+    }
+  }
+  // l'attrazione del cortile
+  const fx0 = Z.alley ? Z.x0 + 3.2 : Z.x0 + 1, fx1 = Z.alley ? Z.x1 - 0.2 : Z.x1 - 3.2, fz0 = b0 + 3, fz1 = b1 - 3;
+  if (narrow) return;
+  if (Z.alley) {
+    const W = fx1 - fx0;
+    for (let k = 0; k < ZK.length; k++) {
+      const kind = ZK[(zk + k) % ZK.length];
+      if (W >= FITS[kind] && (kind !== "parcheggio" || parkedLeft > 0)) { BUILD[kind](Z, fx0, fx1, fz0, fz1); break; }
+    }
+    zk++;
+  } else {
+    const kind = ["campetto", "giochi", "food", "mercato", "parcheggio"][zi % 5];
+    BUILD[kind](Z, fx1 - 17, fx1, fz0, fz1);
+    garden(Z, fx0, fx1 - 18.5, fz0, fz1, false);   // e dietro un grande prato con gli alberi
+  }
+});
+
+// ---- marciapiedi di Collins e Washington: piastrelle e fioriere ----
+for (const [x, a, b] of [[-19.5, "#f6e7d8", "#eed6c2"], [-0.5, "#f6e7d8", "#eed6c2"], [-99.5, "#e3eef0", "#cfe0e4"], [-80.5, "#e3eef0", "#cfe0e4"]]) {
+  const cv = makeCanvas(64, 64, g => { g.fillStyle = a; g.fillRect(0, 0, 64, 64); g.fillStyle = b; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32); noise(g, 64, 64, 200, 0.05); });
+  floorRect(x - 3.5, x + 3.5, -250, 250, new THREE.MeshStandardMaterial({ map: texFrom(cv, 3.5, 250), roughness: 0.9 }), 0.02);
+}
+for (let z = -244; z < 248; z += 22) {
+  for (const [x, oz] of [[-1.5, 11], [-18.5, 0], [-81.5, 16], [-98.5, 5]]) if (!nearCross(z + oz) && !nearPalm(x, z + oz, 2)) addPot(x, z + oz);
+}
+
+// ---- carretto dei gelati e punti panoramici a Lummus Park ----
+{
+  const x = 74.5, z = 14;
+  add(B(1.0, 0.9, 1.8), 0xffc8dd, x, 0.75, z); add(B(1.05, 0.08, 1.85), 0xffffff, x, 1.22, z);
+  for (const s of [-0.7, 0.7]) add(new THREE.CylinderGeometry(0.3, 0.3, 0.12, 12), 0x333333, x, 0.3, z + s).rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), 0xdddddd, x, 1.3, z);
+  add(new THREE.ConeGeometry(1.3, 0.5, 10), 0x22e1ff, x, 2.6, z);
+  for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(0.12, 8, 6), pick([0xffc8dd, 0x7b4a2a, 0xfff1b8, 0x9be564]), x + 0.15, 1.35, z - 0.6 + i * 0.4);
+  idler(x - 1.1, z, Math.PI / 2, { shirt: 0xffffff, pants: 0x22e1ff, hair: 0x3d2b1f, skin: 0xf1c27d });
+  obstacles.push({ x, z, r: 1.0 });
+  for (const s of [-0.6, 0.6]) {
+    const sp = { x: x + 1.3, z: z + s, ry: -Math.PI / 2, dwell: [5, 9], carry: "gelato",
+      say: "Vado a prendermi un gelato al carretto del parco!", at: "Un cono al pistacchio, grazie!" };
+    STANDS.push(sp); PARK_SPOTS.push(sp);
+  }
+}
+for (let z = -230; z <= 230; z += 23) {
+  if (nearPalm(89.4, z, 1.3)) continue;
+  const sp = { x: 89.4, z, ry: Math.PI / 2, dwell: [10, 20], say: "Vado a guardare il mare dal lungomare.", at: "Che bel mare oggi! Si vedono anche gli yacht." };
+  STANDS.push(sp); if (Math.abs(z) < 70) PARK_SPOTS.push(sp);
+}
+for (const dz of [-6, -2, 2, 6]) {
+  const sp = { x: 102.5, z: -10 + dz, ry: Math.PI / 2, dwell: [10, 20], say: "Vado a vedere la partita di beach volley.", at: "Che schiacciata! Forza, forza!" };
+  STANDS.push(sp); PARK_SPOTS.push(sp);
+}
+for (let i = 0; i < 12; i++) {
+  const x = rr(104, 128), z = rr(-200, 200);
+  if (towerZ.some(tz => Math.abs(tz - z) < 7) || Math.abs(z + 10) < 12) continue;
+  add(B(1.0, 0.03, 2.3), pick(UMB), x, 0.05, z - 1.3).userData.noCast = true;
+  const sp = { x, z, ry: 0, lie: true, dwell: [25, 60], say: "Vado in spiaggia a prendere il sole!", at: "Shhh... mi sto abbronzando! 😎" };
+  STANDS.push(sp); if (Math.abs(z) < 70) PARK_SPOTS.push(sp);
+}
+
+// costruisce tutti gli oggetti ripetuti
+for (const k in IB) if (IB[k].mats.length) instanced(IB[k].geo, IB[k].mat, IB[k].mats, IB[k].cols);
+
+// ---- portoni: case, hotel, uffici e locali ----
+const doorX = (strip) => STRIPS[strip].front + STRIPS[strip].face * 0.6;
+const OFFICE = ["Vado in ufficio: ho una riunione importante.", "Vado a trovare la nonna, abita all'ultimo piano!", "Vado dal dentista... che paura!", "Vado a lezione di danza, al decimo piano."];
+doorList.forEach(d => {
+  const o = { x: doorX(d.strip), z: d.z, door: true };
+  if (d.kind === "tower") SHOPS.push(Object.assign(o, { say: pick(OFFICE), dwell: [30, 90] }));
+  else HOMES.push(Object.assign(o, d.kind === "hotel" ? { say: `Torno in camera all'hotel ${d.name}.`, dwell: [30, 100] } : { say: "Torno a casa, abito proprio qui!", dwell: [40, 120] }));
+});
+const SHOP_SAY = {
+  dacosta: ["Vado a mangiare una pizza da Da Costa!"], macdonald: ["Ho voglia di un hamburger: vado al Mac Donald!"],
+  sushi: ["Oggi pranzo con il sushi di Sakura!"], elite: ["Ho prenotato un tavolo all'Elite9, che eleganza!"],
+  supermercato: ["Devo fare la spesa al Super Market.", "spesa"], lavoro: ["Vado al Job Center: cerco un lavoro nuovo!"],
+  negozi: ["Vado a fare shopping al Sunshine Mall!", "shopping"], aeroporto: ["Vado all'aeroporto: arriva mia zia dall'Italia!", "valigia"]
+};
+places.forEach(pl => {
+  const s = SHOP_SAY[pl.id]; if (!s) return;
+  const o = { x: doorX(pl.strip), z: pl.z, door: true, say: s[0], carryOut: s[1], dwell: [20, 60] };
+  SHOPS.push(o, o);   // i locali sono più frequentati
+});
+outdoorSeats.forEach(st => {
+  st.dwell = [15, 45]; st.seat = true;
+  if (!st.say) {
+    if (st.x > 70) { st.say = "Vado a sedermi su una panchina del parco."; st.at = "Mi riposo all'ombra delle palme."; }
+    else { st.say = "Vado a bere un caffè sui tavolini di Ocean Drive."; st.at = "Un caffè al sole, che meraviglia!"; }
+  }
+});
+
+// ---- il cervello dei passanti ----
+const HI = ["Ciao!", "Buongiorno!", "Ehilà!", "Salve!", "Ciao ciao!", "Hola!"];
+const lateNight = () => state.time >= 22 * 60 || state.time < 6 * 60;
+const HZ = ROADS_EW.flatMap(z => [z - 5.5, z + 5.5]);
+function addPed(o) {
+  const H = makeHuman(o.look || randLook());
+  if (o.scale) H.g.scale.setScalar(o.scale);
+  H.g.rotation.order = "YXZ"; scene.add(H.g);
+  const p = Object.assign({ H, g: H.g, route: [], ri: 0, state: "stay", timer: rr(0, 2), speed: rr(2, 2.7), name: pick(NAMES), goal: null }, o);
+  peds.push(p); return p;
+}
+function nearestLane(x, z) {
+  let best = LANE.collE, bd = Infinity;
+  for (const l of lanes) { if (z < l.z0 || z > l.z1) continue; const d = Math.abs(laneX(l, z) - x); if (d < bd) { bd = d; best = l; } }
+  return best;
+}
+function crossing(a, b, za, zb) {
+  let best = null, bc = Infinity;
+  const lo = Math.max(a.z0, b.z0), hi = Math.min(a.z1, b.z1);
+  for (const zc of HZ) { if (zc < lo || zc > hi) continue; const c = Math.abs(za - zc) + Math.abs(zc - zb); if (c < bc) { bc = c; best = zc; } }
+  return best;
+}
+function laneWalk(pts, l, za, zb) {
+  if (l.fx) { const n = Math.max(1, Math.ceil(Math.abs(zb - za) / 4)); for (let i = 1; i <= n; i++) { const z = za + (zb - za) * i / n; pts.push([l.fx(z), z]); } }
+  else pts.push([l.x, zb]);
+}
+// percorso a "L" sui marciapiedi: si raggiunge una strada trasversale, si attraversa sulle strisce e si arriva alla meta
+function planRoute(p, G) {
+  const pts = [], z = p.g.position.z, B2 = G.lane || (G.lane = nearestLane(G.x, G.z));
+  let A = p.lane || nearestLane(p.g.position.x, z), za = z;
+  pts.push([laneX(A, za), za]);
+  for (let hop = 0; A !== B2 && hop < 2; hop++) {
+    let zc = crossing(A, B2, za, G.z), to = B2;
+    if (zc === null) { to = LANE.collE; zc = crossing(A, to, za, G.z); }   // due vicoli diversi: si passa da Collins Ave
+    if (zc === null) break;
+    laneWalk(pts, A, za, zc); pts.push([laneX(to, zc), zc]); A = to; za = zc;
+  }
+  laneWalk(pts, A, za, G.z);
+  pts.push([G.x, G.z]);
+  p.route = pts; p.ri = 0;
+}
+function bestOf(pool, x, z, n) {
+  let best = null, bd = Infinity;
+  for (let k = 0; k < n; k++) {
+    const c = pick(pool);
+    if (!c || c.ped || (sitting && sitting.st === c)) continue;
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+function strollGoal(p) {
+  const L = pick(STREET_LANES), z = Math.max(-235, Math.min(235, p.g.position.z + rr(-90, 90)));
+  return { x: laneX(L, z), z, lane: L, dwell: [1, 5],
+    say: p.dog ? `Porto a spasso ${p.dogName}, il mio cane. Saluta, ${p.dogName}!` : "Faccio una bella passeggiata per la città.",
+    at: p.dog ? `${p.dogName} sta annusando tutto... ci vorrà un po'!` : "Che bella giornata a Miami Beach!" };
+}
+function pickGoal(p) {
+  const x = p.g.position.x, z = p.g.position.z;
+  if (lateNight() && !p.owl) return Object.assign({}, p.home, { sleep: true, say: "È tardi: torno a casa a dormire. Buonanotte!" });
+  if (p.dog) return strollGoal(p);
+  const r = rnd();
+  let G = null;
+  if (r < 0.3) G = bestOf(SHOPS, x, z, 3);
+  else if (r < 0.4) G = Object.assign({}, p.home, { say: "Passo un attimo da casa, poi riesco." });
+  else if (r < 0.65) G = bestOf(outdoorSeats, x, z, 4);
+  else if (r < 0.95) G = bestOf(STANDS, x, z, 4);
+  return G || strollGoal(p);
+}
+function newGoal(p) {
+  const G = p.pick ? p.pick(p) : pickGoal(p);
+  p.goal = G; p.from = [p.g.position.x, p.g.position.z, p.g.position.y];
+  if (p.direct) { p.route = G.path ? G.path.slice() : [[G.x, G.z]]; p.ri = 0; }
+  else planRoute(p, G);
+  p.state = "walk";
+}
+const turnTo = (g, a, k) => { const d = Math.atan2(Math.sin(a - g.rotation.y), Math.cos(a - g.rotation.y)); g.rotation.y += d * k; };
+function onRoad(x, z) {
+  if (Math.abs(z) < 250) for (const r of ROADS_NS) if (Math.abs(x - r.x) < 6) return true;
+  if (x > -200 && x < 66) for (const rz of ROADS_EW) if (Math.abs(z - rz) < 5) return true;
+  return false;
+}
+function carNear(x, z) {
+  for (const c of cars) {
+    if (c.parked) continue;
+    const s = c.driven ? Math.abs(c.speed || 0) : c.v;
+    if (s > 1 && Math.hypot(c.g.position.x - x, c.g.position.z - z) < 10) return true;
+  }
+  return false;
+}
+function pedCarry(p, kind) {
+  if (p.prop) { p.H.armR.remove(p.prop); p.prop = null; }
+  p.carry = kind || null; p.carryT = 0;
+  if (!kind) return;
+  const g = new THREE.Group(); g.position.set(0, -0.85, 0.05);
+  if (kind === "spesa") { add(B(0.42, 0.5, 0.3), 0xc9a36b, 0, -0.3, 0, g); add(new THREE.IcosahedronGeometry(0.13, 0), 0x7bc950, 0.08, -0.02, 0, g); add(new THREE.IcosahedronGeometry(0.11, 0), 0xff9f1c, -0.1, -0.03, 0.05, g); }
+  else if (kind === "shopping") { add(B(0.5, 0.45, 0.16), pick([0xff4fa3, 0x22e1ff, 0xffd23f]), 0, -0.3, 0, g); add(B(0.3, 0.12, 0.02), 0xffffff, 0, -0.02, 0, g); }
+  else if (kind === "valigia") { add(B(0.55, 0.75, 0.26), pick([0x1d3557, 0xe63946, 0x2ec4b6, 0xffd23f]), 0, -0.4, 0, g); add(B(0.2, 0.06, 0.06), 0x222222, 0, 0.0, 0, g); }
+  else {
+    const c = new THREE.Group(); c.rotation.x = 1.1; c.position.y = 0.1; g.add(c);
+    if (kind === "gelato") { add(new THREE.ConeGeometry(0.09, 0.3, 8), 0xd9a066, 0, 0, 0, c).rotation.x = Math.PI; add(new THREE.SphereGeometry(0.11, 8, 6), pick([0xffc8dd, 0x7b4a2a, 0xfff1b8, 0x9be564]), 0, 0.17, 0, c); }
+    else { add(new THREE.CylinderGeometry(0.09, 0.07, 0.26, 10), 0xfff1b8, 0, 0.05, 0, c); add(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 4), 0xff4fa3, 0.03, 0.25, 0, c); }
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  p.H.armR.add(g); p.prop = g;
+}
+function holdPose(p) {
+  const H = p.H;
+  if (p.pose === "sit" || p.pose === "dig") {
+    H.legL.rotation.x = H.legR.rotation.x = -1.5;
+    H.armL.rotation.x = H.armR.rotation.x = p.pose === "dig" ? -0.9 + Math.sin(elapsed * 6 + p.timer) * 0.4 : -0.35;
+  }
+  if (p.pose === "lie") { H.armL.rotation.x = H.armR.rotation.x = -2.9; }
+  if (p.carry === "gelato" || p.carry === "bibita") H.armR.rotation.x = -1.1;
+}
+function arrive(p) {
+  const G = p.goal, g = p.g;
+  if (G.lane) p.lane = G.lane;
+  if (G.door) {
+    p.state = "inside"; p.hidden = true; pedCarry(p, null);
+    p.sleep = !!G.sleep; p.timer = G.sleep ? rr(0, 120) : rr(G.dwell[0], G.dwell[1]);
+    return;
+  }
+  if ((G.ped && G.ped !== p) || (sitting && sitting.st === G)) { newGoal(p); return; }  // qualcuno l'ha preso prima
+  if (G.ry !== undefined) G.ped = p;                                     // panchine e posti: uno per volta
+  if (G.seat) { p.pose = "sit"; g.position.set(G.x, G.y, G.z); g.rotation.y = G.ry; }
+  else if (G.lie) { p.pose = "lie"; g.rotation.y = G.ry; g.rotation.x = -Math.PI / 2; g.position.y = groundY(g.position.x) + 0.26; }
+  else { if (G.ry !== undefined) g.rotation.y = G.ry; p.pose = G.pose || null; if (G.y !== undefined) g.position.y = G.y; }
+  const dw = G.dwell || [3, 8];
+  p.state = "stay"; p.timer = rr(dw[0], dw[1]);
+}
+function leaveSpot(p) {
+  const G = p.goal, g = p.g;
+  if (G && G.ped === p) G.ped = null;
+  if (p.pose === "lie") g.rotation.x = 0;
+  if (p.pose) g.position.y = groundY(g.position.x);
+  p.pose = null;
+  if (G && G.carry !== undefined) pedCarry(p, G.carry);
+  newGoal(p);
+}
+function pedTick(p, dt) {
+  const g = p.g;
+  if (p.carry && (p.carryT += dt) > 45 && (p.carry === "gelato" || p.carry === "bibita")) pedCarry(p, null);   // finito!
+  if (p === talking || p.chat > 0) {                                     // si ferma a chiacchierare
+    if (p.chat > 0) p.chat -= dt;
+    if (!p.pose) { turnTo(g, Math.atan2(player.position.x - g.position.x, player.position.z - g.position.z), Math.min(1, dt * 8)); animateHuman(p.H, false, dt); }
+    holdPose(p); return;
+  }
+  if (p.state === "inside") {
+    if (p.sleep && lateNight()) return;
+    p.timer -= dt;
+    if (p.timer <= 0) { p.sleep = false; p.hidden = false; pedCarry(p, p.goal && p.goal.carryOut); newGoal(p); }
+    return;
+  }
+  if (p.state === "stay") {
+    p.timer -= dt; animateHuman(p.H, false, dt); holdPose(p);
+    if (p.timer <= 0) leaveSpot(p);
+    return;
+  }
+  const pt = p.route[p.ri];
+  if (!pt) { arrive(p); return; }
+  const o = pt[3] || {}, dx = pt[0] - g.position.x, dz = pt[1] - g.position.z, d = Math.hypot(dx, dz), sp = p.speed * (o.sp || 1) * dt;
+  if (d <= sp) {
+    g.position.x = pt[0]; g.position.z = pt[1]; g.position.y = pt[2] !== undefined ? pt[2] : groundY(pt[0]);
+    p.ri++; p.from = [g.position.x, g.position.z, g.position.y];
+    return;
+  }
+  const nx = g.position.x + dx / d * sp, nz = g.position.z + dz / d * sp;
+  if (!p.direct) {                                                       // prima di attraversare guarda se arrivano macchine
+    const next = onRoad(nx, nz);
+    if (next && !p.onRoad && carNear(nx, nz)) { animateHuman(p.H, false, dt); holdPose(p); return; }
+    p.onRoad = next;
+  }
+  g.position.x = nx; g.position.z = nz;
+  if (pt[2] !== undefined && p.from) {
+    const L = Math.hypot(pt[0] - p.from[0], pt[1] - p.from[1]) || 1;
+    g.position.y = pt[2] + (p.from[2] - pt[2]) * Math.hypot(pt[0] - nx, pt[1] - nz) / L;
+  } else g.position.y = groundY(nx);
+  turnTo(g, Math.atan2(dx, dz), Math.min(1, dt * 10));
+  animateHuman(p.H, !o.sit, dt, p.speed * (o.sp || 1) / 4);
+  if (o.sit) { p.H.legL.rotation.x = p.H.legR.rotation.x = -1.5; p.H.armL.rotation.x = p.H.armR.rotation.x = -2.4; }
+  holdPose(p);
+}
+
+// ---- cani al guinzaglio ----
+const leashMat = new THREE.LineBasicMaterial({ color: 0x222222 });
+function makeDog(col) {
+  const g = new THREE.Group(); scene.add(g);
+  add(B(0.34, 0.32, 0.8), col, 0, 0.45, 0, g);
+  add(B(0.3, 0.3, 0.34), col, 0, 0.7, 0.5, g);
+  add(B(0.14, 0.1, 0.14), 0x222222, 0, 0.66, 0.72, g);
+  for (const s of [-0.11, 0.11]) add(B(0.08, 0.16, 0.06), 0x5a3d2b, s, 0.9, 0.42, g);
+  const legs = [[-0.11, 0.28], [0.11, 0.28], [-0.11, -0.28], [0.11, -0.28]].map(([x, z]) => add(B(0.09, 0.3, 0.09), col, x, 0.15, z, g));
+  const tail = add(B(0.06, 0.06, 0.32), col, 0, 0.62, -0.5, g); tail.rotation.x = 0.6;
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), leashMat);
+  line.frustumCulled = false; scene.add(line);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { g, legs, tail, line, ph: 0 };
+}
+const handV = new THREE.Vector3();
+function dogTick(p, dt) {
+  const D = p.dog, o = p.g, r = o.rotation.y;
+  D.g.visible = D.line.visible = o.visible;
+  if (!o.visible) { D.g.position.set(o.position.x, 0, o.position.z); return; }
+  const tx = o.position.x - Math.sin(r) * 1.4 + Math.cos(r) * 0.6, tz = o.position.z - Math.cos(r) * 1.4 - Math.sin(r) * 0.6;
+  const dx = tx - D.g.position.x, dz = tz - D.g.position.z, d = Math.hypot(dx, dz), mv = d > 0.25;
+  if (mv) { const s = Math.min(d, Math.max(p.speed * 1.5, d * 3) * dt); D.g.position.x += dx / d * s; D.g.position.z += dz / d * s; turnTo(D.g, Math.atan2(dx, dz), Math.min(1, dt * 8)); }
+  D.ph += dt * (mv ? 14 : 0);
+  D.legs.forEach((l, i) => { l.rotation.x = mv ? Math.sin(D.ph + (i % 2 ? Math.PI : 0)) * 0.6 : 0; });
+  D.tail.rotation.y = Math.sin(elapsed * 12) * 0.6;
+  D.g.position.y = groundY(D.g.position.x);
+  p.H.armR.localToWorld(handV.set(0, -0.85, 0));
+  const a = D.line.geometry.attributes.position;
+  a.setXYZ(0, handV.x, handV.y, handV.z); a.setXYZ(1, D.g.position.x + Math.sin(D.g.rotation.y) * 0.5, D.g.position.y + 0.65, D.g.position.z + Math.cos(D.g.rotation.y) * 0.5);
+  a.needsUpdate = true;
+}
+
+// ---- la gente della città ----
+for (let i = 0; i < 40; i++) {
+  const L = pick(STREET_LANES), z = rr(-235, 235);
+  const p = addPed({ owl: rnd() < 0.2, home: pick(HOMES) });
+  p.g.position.set(laneX(L, z), 0, z); p.lane = L;
+  if (i < 5) {
+    p.dog = makeDog(pick([0x8b5a2b, 0xf4efe6, 0x222222, 0xd9a066, 0xb5651d])); p.dogName = pick(["Fido", "Pippo", "Luna", "Biscotto", "Nuvola", "Rocky", "Briciola"]);
+    p.dog.g.position.copy(p.g.position); p.speed = rr(1.8, 2.2);
+  }
+}
+for (let i = 0; i < 3; i++) {                     // chi corre sul lungomare
+  const p = addPed({ direct: true, speed: rr(4.3, 5), look: Object.assign(randLook(), { shirt: pick([0xff4fa3, 0x22e1ff, 0x9be564]) }),
+    pick: q => ({ x: 92.5, z: q.g.position.z > 0 ? -238 : 238, dwell: [0.3, 1.5], say: "Mi alleno per la maratona di Miami!", at: "Uff... due secondi di pausa e riparto!" }) });
+  p.g.position.set(92.5, 0, rr(-200, 200));
+}
+// gli amici di Lummus Park: niente più giri a caso, ognuno fa qualcosa (panchina, mare, gelato, beach volley)
+const parkSeats = outdoorSeats.filter(st => st.x > 70 && Math.abs(st.z) < 70);
+npcs.forEach(n => {
+  n.g.rotation.order = "YXZ";
+  Object.assign(n, { route: [], ri: 0, state: "stay", timer: rr(0, 3), speed: 1.7, direct: true,
+    pick: q => { const pool = PARK_SPOTS.concat(parkSeats).filter(s => !s.ped && !(sitting && sitting.st === s)); return pick(pool) || { x: 80, z: 0 }; } });
+});
+function nearestPed() {
+  let best = null, bd = 2.3;
+  for (const p of peds) {
+    if (p.hidden || !p.g.visible) continue;
+    const d = Math.hypot(p.g.position.x - player.position.x, p.g.position.z - player.position.z);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+function greetPed(p) {
+  p.chat = 4;
+  const txt = p.state === "stay" ? (p.goal && (p.goal.at || p.goal.say)) : p.goal && p.goal.say;
+  log(`${p.name}: «${pick(HI)} ${txt || "Che bella giornata a Miami Beach!"}»`);
+}
+function updatePeds(dt) {
+  const px = player.position.x, pz = player.position.z;
+  for (const p of peds) {
+    pedTick(p, dt);
+    p.g.visible = !p.hidden && Math.abs(p.g.position.x - px) < 130 && Math.abs(p.g.position.z - pz) < 130;
+    if (p.dog) dogTick(p, dt);
+  }
+}
+seed = seedCity;
 
 // Ombre: tutto proietta e riceve, tranne cielo, insegne, nuvole; il terreno solo riceve
 scene.traverse(o => {
@@ -2624,6 +3483,8 @@ function currentAction() {
   }
   const n = nearestNPC();
   if (n) return { text: `Premi <b>E</b> per parlare con ${n.name}`, run: () => openDialog(n) };
+  const pp = nearestPed();
+  if (pp) return { text: `Premi <b>E</b> per salutare ${pp.name}`, run: () => greetPed(pp) };
   if (st) return { text: "Premi <b>E</b> per sederti", run: () => sitDown(st) };
   const c = nearestCar();
   if (c) return { text: "Premi <b>E</b> per salire in macchina", run: () => enterCar(c) };
@@ -2886,6 +3747,7 @@ function nearestSeat() {
   if (!world.seats || driving) return null;
   let best = null, bd = Infinity;
   for (const st of world.seats) {
+    if (st.ped) continue;                       // c'è già seduto un passante
     const d = Math.hypot((st.nx ?? st.x) - player.position.x, (st.nz ?? st.z) - player.position.z);
     if (d < (st.r || 1.6) && d < bd) { bd = d; best = st; }
   }
@@ -2971,6 +3833,7 @@ function carBlocked(c, x, z, a, dir) {
   const closer = (p, r) => Math.hypot(p.x - x, p.z - z) < r && Math.hypot(p.x - x, p.z - z) < Math.hypot(p.x - ox, p.z - oz);
   for (const o of cars) if (o !== c && closer(o.g.position, 3.6)) return true;
   for (const n of npcs) if (closer(n.g.position, 2.4)) return true;
+  for (const p of peds) if (p.g.visible && closer(p.g.position, 2.4)) return true;
   return false;
 }
 const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -3133,29 +3996,10 @@ const v = new THREE.Vector3();
 const camTarget = new THREE.Vector3(), camWanted = new THREE.Vector3();
 let elapsed = 0;
 
-function updateNPC(n, dt) {
-  n.timer -= dt;
-  if (n.timer <= 0) {
-    n.tx = rr(NPC_AREA.x0, NPC_AREA.x1);
-    n.tz = rr(NPC_AREA.z0, NPC_AREA.z1);
-    n.timer = 2 + rnd() * 3;
-  }
-  if (n === talking) { animateHuman(n.H, false, dt); return; }
-  const dx = n.tx - n.g.position.x, dz = n.tz - n.g.position.z;
-  const d = Math.hypot(dx, dz);
-  n.moving = d > 0.1;
-  if (n.moving) {
-    const sp = Math.min(1.3 * dt, d);
-    n.g.position.x += dx / d * sp;
-    n.g.position.z += dz / d * sp;
-    n.g.rotation.y = Math.atan2(dx, dz);
-  }
-  animateHuman(n.H, n.moving, dt);
-}
-
 function updateCars(dt) {
   const stops = cars.filter(o => o.parked || o.driven).map(o => o.g.position);
   if (world === OUTDOOR && !driving) stops.push(player.position);
+  for (const p of peds) if (p.onRoad && !p.hidden) stops.push(p.g.position);   // le auto si fermano per chi attraversa
   for (const c of cars) {
     if (c.driven) { driveCar(c, dt); continue; }
     if (c.parked) continue;
@@ -3244,9 +4088,10 @@ function update(dt) {
   updateBag();
   hudTimer -= dt;
   if (hudTimer <= 0) { hudTimer = 0.25; updateHUD(); if (world === OUTDOOR) updateSky(); }
-  npcs.forEach(n => updateNPC(n, dt));
+  npcs.forEach(n => pedTick(n, dt));
+  updatePeds(dt);
   updateCars(dt);
-  if (world === OUTDOOR) updateWater(elapsed);
+  if (world === OUTDOOR) { updateWater(elapsed); outdoorTicks.forEach(f => f(elapsed, dt)); }
   else world.ticks.forEach(f => f(elapsed, dt));
   clouds.forEach(c => { c.position.z += dt * 2.5; if (c.position.z > 700) c.position.z = -700; });
 
