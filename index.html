@@ -84,8 +84,9 @@
     background: rgba(13, 8, 32, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   #intro .sheet { width: 780px; max-width: 100%; max-height: 100%; overflow-y: auto; padding: 24px 28px; box-sizing: border-box; }
   #intro .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  #privBtn, #privForm button, #updBtn { font: inherit; font-size: 13px; color: #fff; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 7px 14px; cursor: pointer; }
-  #privBtn { display: block; margin: 12px auto 0; }
+  #privBtn, #newsBtn, #privForm button, #updBtn { font: inherit; font-size: 13px; color: #fff; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 7px 14px; cursor: pointer; }
+  #privBtn, #newsBtn { display: block; margin: 12px auto 0; }
+  #news { margin-top: 6px; }
   #loadBtn { display: block; width: 100%; margin-top: 10px; padding: 11px; font: 700 15px Poppins, sans-serif; color: #fff; background: none; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
   #privForm { margin-top: 10px; text-align: center; }
   #privForm.hidden { display: none; }
@@ -343,24 +344,26 @@
       </ul>
     </div>
 
-    <h3>Novità</h3>
-    <div class="changes">
-      <p><b>1.10.0</b> · Città più viva: dietro i palazzi ci sono giardini, mercatini, food truck, parchi giochi, campetti e murales. Ovunque passanti che vanno da qualche parte (premi E per salutarli), e il pulsante per controllare gli aggiornamenti.</p>
-      <p><b>1.9.1</b> · Il muretto del lungomare ferma le auto: non si sale sopra, a meno che sia davvero basso.</p>
-      <p><b>1.9.0</b> · Salvataggi: 3 slot per salvare e riprendere la partita (tasto G o bottone 💾 Salva).</p>
-      <p><b>1.8.0</b> · Sakura Sushi: menù da 60 piatti, con gunkan, temaki, sashimi, antipasti, poke, dolci e bevande.</p>
-      <p><b>1.7.0</b> · Tante frasi nuove al telefono: argomenti in chiamata, messaggi che cambiano e risposte alle domande degli amici.</p>
-      <p><b>1.6.0</b> · Mac Donald e Sakura Sushi: si ordina da totem e tablet, il cibo arriva davvero e si mangia boccone per boccone.</p>
-      <p><b>1.5.0</b> · Zaino: raccogli, compra, usa, lascia e regala gli oggetti; baule in casa.</p>
-      <p><b>1.4.0</b> · Telefono con chiamate, messaggi e giochini; giochi della console giocabili; viaggi veri a Roma, Londra, New York e Tokyo.</p>
-      <p><b>1.3.0</b> · Pagina delle regole con la versione del gioco, retromarcia sicura e tachimetro in macchina.</p>
-      <p><b>1.2.0</b> · Vita quotidiana: orologio, bisogni, sedersi, dormire, guidare e turni di lavoro giocabili.</p>
-      <p><b>1.1.0</b> · Si entra nei locali: ogni edificio ha un interno diverso.</p>
-      <p><b>1.0.0</b> · Primo rilascio: South Beach in stile Miami.</p>
-    </div>
-
     <button id="play">Gioca! 🌴</button>
     <button id="loadBtn" type="button">📂 Carica una partita salvata</button>
+    <button id="newsBtn" type="button" aria-expanded="false" aria-controls="news">🆕 Novità</button>
+    <div id="news" class="hidden">
+      <h3>Novità</h3>
+      <div class="changes">
+        <p><b>1.10.0</b> · Città più viva: dietro i palazzi ci sono giardini, mercatini, food truck, parchi giochi, campetti e murales. Ovunque passanti che vanno da qualche parte (premi E per salutarli), e il pulsante per controllare gli aggiornamenti.</p>
+        <p><b>1.9.1</b> · Il muretto del lungomare ferma le auto: non si sale sopra, a meno che sia davvero basso.</p>
+        <p><b>1.9.0</b> · Salvataggi: 3 slot per salvare e riprendere la partita (tasto G o bottone 💾 Salva).</p>
+        <p><b>1.8.0</b> · Sakura Sushi: menù da 60 piatti, con gunkan, temaki, sashimi, antipasti, poke, dolci e bevande.</p>
+        <p><b>1.7.0</b> · Tante frasi nuove al telefono: argomenti in chiamata, messaggi che cambiano e risposte alle domande degli amici.</p>
+        <p><b>1.6.0</b> · Mac Donald e Sakura Sushi: si ordina da totem e tablet, il cibo arriva davvero e si mangia boccone per boccone.</p>
+        <p><b>1.5.0</b> · Zaino: raccogli, compra, usa, lascia e regala gli oggetti; baule in casa.</p>
+        <p><b>1.4.0</b> · Telefono con chiamate, messaggi e giochini; giochi della console giocabili; viaggi veri a Roma, Londra, New York e Tokyo.</p>
+        <p><b>1.3.0</b> · Pagina delle regole con la versione del gioco, retromarcia sicura e tachimetro in macchina.</p>
+        <p><b>1.2.0</b> · Vita quotidiana: orologio, bisogni, sedersi, dormire, guidare e turni di lavoro giocabili.</p>
+        <p><b>1.1.0</b> · Si entra nei locali: ogni edificio ha un interno diverso.</p>
+        <p><b>1.0.0</b> · Primo rilascio: South Beach in stile Miami.</p>
+      </div>
+    </div>
     <button id="privBtn" type="button">🔒 Area privata</button>
     <form id="privForm" class="hidden">
       <input id="privPw" type="password" autocomplete="off" placeholder="Password" aria-label="Password">
@@ -442,6 +445,13 @@ function uiBusy() {
 }
 let phoneOpen = false, arcadeOpen = false, bagOpen = false, tabletOpen = false;
 document.getElementById("play").onclick = closeRules;
+// Novità: nascoste di default, si aprono solo con il bottone dedicato
+document.getElementById("newsBtn").onclick = () => {
+  const btn = document.getElementById("newsBtn");
+  const open = document.getElementById("news").classList.toggle("hidden") === false;
+  btn.textContent = open ? "✕ Chiudi novità" : "🆕 Novità";
+  btn.setAttribute("aria-expanded", String(open));
+};
 document.getElementById("rulesBtn").onclick = openRules;
 let dialogOpen = false;
 
