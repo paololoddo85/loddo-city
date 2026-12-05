@@ -2960,6 +2960,8 @@ function carBlocked(c, x, z, a, dir) {
   for (const t of [0, 1.9 * dir]) {
     const px = x + fx * t, pz = z + fz * t;
     if (px > 140 || blocked(px, pz, 0.9)) return true;
+    // muretto del lungomare: l'auto si ferma davanti, salvo se è più basso della soglia
+    if (Math.abs(px - CURB_X) < 0.25 + 0.9 && curbTop(pz) > CURB_CLIMB) return true;
   }
   // macchine e persone bloccano solo se ti stai avvicinando
   const ox = c.g.position.x, oz = c.g.position.z;
@@ -2969,6 +2971,12 @@ function carBlocked(c, x, z, a, dir) {
   return false;
 }
 const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
+// muretto ondulato del lungomare (x 90.2): l'auto non ci sale sopra, a meno che sia davvero basso
+const CURB_X = 90.2, CURB_CLIMB = 0.25;
+function curbTop(z) {                                       // altezza del muretto dove c'è il blocco più vicino
+  const zc = 4 * Math.round((z - 2) / 4) + 2;              // stessa onda dei blocchi del muretto
+  return 0.575 + 0.125 * Math.sin(zc * 0.4);
+}
 function driveCar(c, dt) {
   const up = (keys.KeyW || keys.ArrowUp) ? 1 : 0, down = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
   const lf = (keys.KeyA || keys.ArrowLeft) ? 1 : 0, rt = (keys.KeyD || keys.ArrowRight) ? 1 : 0;
