@@ -354,6 +354,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.20.0</b> · Nel mare ci sono <b>delfini</b> che saltano fuori dall'acqua e <b>squali</b> con la pinna dorsale che gira al largo: stai alla larga!</p>
         <p><b>1.19.0</b> · Puoi dare un nome a ogni salvataggio: lo scegli quando salvi e lo ritrovi nell'elenco da caricare.</p>
         <p><b>1.18.2</b> · Salvataggi separati: 💾 Salva mostra solo gli slot per salvare, 📂 Carica solo quelli da riprendere.</p>
         <p><b>1.18.1</b> · Non resti più incastrato dentro gli alberi o gli altri oggetti: se succede, il personaggio viene spostato sul punto libero più vicino.</p>
@@ -409,7 +410,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.19.0",GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.20.0",GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1151,6 +1152,61 @@ for (let i = 0; i < 5; i++) {
   add(B(4.6, 0.38, 2.45), GLASS_DARK, -0.5, 1.7, 0, g);
   add(B(2.5, 0.8, 2), 0xffffff, -0.8, 2.5, 0, g);
   yachts.push({ g, ph: rr(0, TAU) });
+}
+
+// ---- Delfini e squali: nuotano in cerchio nel mare aperto (solo decorativi, nessuna collisione) ----
+const marine = [];
+{
+  const geoBody = new THREE.SphereGeometry(1, 14, 10);
+  const DOLPHIN_BODY = 0x5b8fc7, DOLPHIN_BELLY = 0xeef4f8, SHARK_BODY = 0x7d8c9a, SHARK_BELLY = 0xf2f4f5;
+  // delfino: corpo azzurro, pancia chiara, pinna, becco e coda; il muso punta lungo +z
+  const makeDolphin = () => {
+    const g = new THREE.Group(), p = new THREE.Group(); g.add(p);
+    add(geoBody, DOLPHIN_BODY, 0, 0, 0, p).scale.set(0.42, 0.4, 1.4);
+    add(geoBody, DOLPHIN_BELLY, 0, -0.12, 0, p).scale.set(0.36, 0.2, 1.25);
+    add(new THREE.ConeGeometry(0.14, 0.5, 4), DOLPHIN_BODY, 0, 0.42, -0.2, p);
+    add(new THREE.ConeGeometry(0.12, 0.45, 6), DOLPHIN_BODY, 0, -0.02, 1.6, p).rotation.x = Math.PI / 2;
+    add(B(0.9, 0.05, 0.4), DOLPHIN_BODY, 0, 0, -1.7, p);
+    return { g, p, dy: 0.05, kind: "dolphin" };
+  };
+  // squalo: corpo grigio, pancia bianca, pinna dorsale alta, pinne laterali e coda
+  const makeShark = () => {
+    const g = new THREE.Group(), p = new THREE.Group(); g.add(p);
+    add(geoBody, SHARK_BODY, 0, 0, 0, p).scale.set(0.5, 0.45, 2.3);
+    add(geoBody, SHARK_BELLY, 0, -0.15, 0, p).scale.set(0.42, 0.2, 2.1);
+    add(new THREE.ConeGeometry(0.28, 1.0, 4), SHARK_BODY, 0, 0.6, -0.3, p);
+    add(B(0.08, 0.8, 0.6), SHARK_BODY, 0, 0.35, -2.4, p).rotation.x = -0.35;
+    for (const s of [-1, 1]) add(B(0.9, 0.05, 0.45), SHARK_BODY, s * 0.6, -0.15, 0.5, p).rotation.z = -0.35 * s;
+    return { g, p, dy: -0.25, kind: "shark" };
+  };
+  // ogni animale gira attorno al centro (cx, cz) a raggio R, con velocità angolare w e fase ph
+  const swim = (c, cx, cz, R, w, ph, jump) => {
+    Object.assign(c, { cx, cz, R, w, ph, jump });
+    scene.add(c.g);
+    marine.push(c);
+  };
+  // branco di delfini: saltano fuori dall'acqua, ognuno sfasato
+  for (const [cx, cz] of [[270, -120], [300, 60], [240, 150]]) {
+    for (let i = 0; i < 3; i++) swim(makeDolphin(), cx, cz, 14 + i * 2, 0.3, i * TAU / 3 + rr(0, 0.5), true);
+  }
+  // squali: giri ampi e lenti, con la pinna dorsale sempre fuori dall'acqua
+  for (const [cx, cz] of [[300, -200], [330, 0], [280, 170], [320, 230]]) {
+    swim(makeShark(), cx, cz, rr(30, 42), rr(0.06, 0.09), rr(0, TAU), false);
+  }
+}
+// posizione e orientamento di ogni animale (seguono le onde, come le barche)
+function updateMarine(t) {
+  for (const c of marine) {
+    const a = c.ph + c.w * t, x = c.cx + c.R * Math.cos(a), z = c.cz + c.R * Math.sin(a);
+    let dy = c.dy, pitch = 0;
+    if (c.jump) {                                    // salto: arco di 1,5 unità sopra l'acqua, circa ogni 3 secondi
+      const q = (t * 0.33 + c.ph / TAU) % 1;
+      if (q < 0.3) { const s = q / 0.3; dy += Math.sin(s * Math.PI) * 1.5; pitch = -0.7 * Math.cos(s * Math.PI); }
+    }
+    c.g.position.set(x, WATER_BASE + Math.sin(t * 0.6) * 0.12 + waveY(x, z, t) + dy, z);
+    c.g.rotation.y = -a;                             // il muso segue la direzione del giro
+    c.p.rotation.x = pitch;
+  }
 }
 
 // ---- Auto (si fermano se attraversi) ----
@@ -4331,6 +4387,7 @@ function updateWater(t) {
   for (let i = 0; i < oPos.count; i++) oPos.setY(i, WATER_BASE + surge + waveY(oX[i], oZ[i], t));
   oPos.needsUpdate = true;
   oceanFar.forEach(m => { m.position.y = WATER_BASE + surge; });
+  updateMarine(t);
   yachts.forEach(y => {
     y.g.position.y = WATER_BASE + surge + waveY(y.g.position.x, y.g.position.z, t) + 0.2;
     y.g.rotation.z = Math.sin(t * 0.9 + y.ph) * 0.04;
