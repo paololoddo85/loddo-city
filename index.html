@@ -267,7 +267,7 @@
       <li>💼 Trova un <b>lavoro</b> al Job Center e fai un turno al giorno per guadagnare.</li>
       <li>❤️ Fatti degli <b>amici</b> a Lummus Park: parla con loro, invitali a mangiare.</li>
       <li>🛍 Spendi bene: spesa, vestiti, telefono, console e videogiochi, gelati.</li>
-      <li>✈ <b>Viaggia</b>: dall'aeroporto voli davvero a Roma, Londra, New York e Tokyo.</li>
+      <li>✈ <b>Viaggia</b>: dall'aeroporto voli davvero a Roma, Londra, New York, Tokyo e Grugliasco.</li>
       <li>🐕 <b>Adotta un cane</b> al Canile Miami: ti seguirà per la città.</li>
     </ul>
 
@@ -351,6 +351,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.13.0</b> · Nuova destinazione: Grugliasco, raggiungibile in aereo dall'aeroporto (100$, 9 ore). Le strade, i palazzi e i parchi sono quelli veri, presi da OpenStreetMap.</p>
         <p><b>1.12.0</b> · Canile Miami: nei box puoi adottare un cane (30$, serve una casa). Il cane ti segue per la città e con E lo coccoli. Palazzi proporzionati alle persone: le porte sono più alte del personaggio.</p>
         <p><b>1.11.0</b> · Le novità si aprono solo con il bottone 🆕 Novità, nella schermata iniziale.</p>
         <p><b>1.10.0</b> · Città più viva: dietro i palazzi ci sono giardini, mercatini, food truck, parchi giochi, campetti e murales. Ovunque passanti che vanno da qualche parte (premi E per salutarli), e il pulsante per controllare gli aggiornamenti.</p>
@@ -395,7 +396,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.12.0", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.13.0", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -5500,8 +5501,100 @@ const DESTS = {
       taxi(I, 9, 22, 0x1d3557, Math.PI / 2);
       crowd(I, 14, { shirts: [0x2b2b2b, 0xffffff, 0xffb7d5, 0x1d3557, 0xb388ff, 0x7cffb2] });
       return I;
+    } },
+  grugliasco: { name: "Grugliasco", flag: "🇮🇹", cost: 100, hours: 9, blurb: "Il Piemonte di casa: palazzine, strade e parchi veri, presi da OpenStreetMap.",
+    load: "mondi/grugliasco.js",
+    build() {
+      const G = window.MONDO_GRUGLIASCO;
+      const I = newCity({ w: G.w, d: G.d, skyTop: "#7fb6e8", skyBottom: "#f3ead8", groundLight: 0xd8ccb4, amb: 0.9, key: 0.8,
+        floor: M(0xd6cfb9, { roughness: 0.95 }) });
+      I.spawn = { x: G.spawn.x, z: G.spawn.z };
+      I.welcome = "Benvenuto a Grugliasco! Strade, palazzi e parchi sono quelli veri, disegnati da OpenStreetMap.";
+      const { walls, roads, parks } = mapBuild(G);
+      const addMapMesh = (bundle, mat, cast) => {
+        if (!bundle.p.length) return;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(bundle.p, 3));
+        geo.setAttribute("normal", new THREE.Float32BufferAttribute(bundle.n, 3));
+        geo.setAttribute("color", new THREE.Float32BufferAttribute(bundle.c, 3));
+        const m = new THREE.Mesh(geo, mat);
+        if (!cast) m.userData.noCast = true;
+        I.scene.add(m);
+      };
+      addMapMesh(walls, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), true);
+      addMapMesh(roads, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), false);
+      addMapMesh(parks, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), false);
+      // collisioni: ogni palazzo è un rettangolo che lo contiene
+      for (const b of G.buildings) {
+        const ps = b[1]; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let i = 0; i < ps.length; i += 2) { x0 = Math.min(x0, ps[i]); x1 = Math.max(x1, ps[i]); z0 = Math.min(z0, ps[i + 1]); z1 = Math.max(z1, ps[i + 1]); }
+        if (x1 - x0 > 0.5 && z1 - z0 > 0.5) I.solids.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h: b[0] });
+      }
+      return I;
     } }
 };
+
+// ---- Mappa da OpenStreetMap: palazzi, strade e parchi uniti in pochi mesh ----
+const mapRoofCol = new THREE.Color(0xb5523b), mapRoadCol = new THREE.Color(0x5a5a5f), mapParkCol = new THREE.Color(0x9cc97a);
+const mapWallCols = [0xf2e6d0, 0xe8d3b0, 0xd9c7a8, 0xf5f0e6, 0xe9c9a0, 0xdcd6cc, 0xc9b28f].map(c => new THREE.Color(c));
+function mapTri(B, a, b, c, col, dir) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+  if (nx * dir[0] + ny * dir[1] + nz * dir[2] < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  B.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  for (let k = 0; k < 3; k++) B.n.push(nx, ny, nz);
+  for (let k = 0; k < 3; k++) B.c.push(col.r, col.g, col.b);
+}
+function mapFlat(B, ps, y, col) {   // poligono piatto (parco) triangolato
+  const contour = []; for (let i = 0; i < ps.length; i += 2) contour.push(new THREE.Vector2(ps[i], ps[i + 1]));
+  let faces = []; try { faces = THREE.ShapeUtils.triangulateShape(contour, []); } catch (e) { return; }
+  for (const [i, j, k] of faces) mapTri(B, [contour[i].x, y, contour[i].y], [contour[j].x, y, contour[j].y], [contour[k].x, y, contour[k].y], col, [0, 1, 0]);
+}
+function mapBuild(G) {
+  const walls = { p: [], n: [], c: [] }, roads = { p: [], n: [], c: [] }, parks = { p: [], n: [], c: [] };
+  G.buildings.forEach((b, bi) => {
+    const h = b[0], ps = b[1], n = ps.length / 2; if (n < 3) return;
+    let cx = 0, cz = 0; for (let i = 0; i < ps.length; i += 2) { cx += ps[i]; cz += ps[i + 1]; } cx /= n; cz /= n;
+    const wc = mapWallCols[bi % mapWallCols.length];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, x0 = ps[2 * i], z0 = ps[2 * i + 1], x1 = ps[2 * j], z1 = ps[2 * j + 1];
+      const dir = [(x0 + x1) / 2 - cx, 0, (z0 + z1) / 2 - cz];
+      mapTri(walls, [x0, 0, z0], [x1, 0, z1], [x1, h, z1], wc, dir);
+      mapTri(walls, [x0, 0, z0], [x1, h, z1], [x0, h, z0], wc, dir);
+    }
+    const contour = []; for (let i = 0; i < ps.length; i += 2) contour.push(new THREE.Vector2(ps[i], ps[i + 1]));
+    let faces = []; try { faces = THREE.ShapeUtils.triangulateShape(contour, []); } catch (e) { faces = []; }
+    for (const [a, b2, c] of faces) mapTri(walls, [contour[a].x, h, contour[a].y], [contour[b2].x, h, contour[b2].y], [contour[c].x, h, contour[c].y], mapRoofCol, [0, 1, 0]);
+  });
+  G.roads.forEach(([w, ps]) => {
+    const hw = w / 2, n = ps.length / 2;
+    for (let i = 0; i < n; i++) {   // tappetino quadrato a ogni vertice: nessun buco tra i tratti
+      const x = ps[2 * i], z = ps[2 * i + 1];
+      mapTri(roads, [x - hw, 0.05, z - hw], [x + hw, 0.05, z - hw], [x + hw, 0.05, z + hw], mapRoadCol, [0, 1, 0]);
+      mapTri(roads, [x - hw, 0.05, z - hw], [x + hw, 0.05, z + hw], [x - hw, 0.05, z + hw], mapRoadCol, [0, 1, 0]);
+    }
+    for (let i = 0; i + 1 < n; i++) {
+      const ax = ps[2 * i], az = ps[2 * i + 1], bx = ps[2 * i + 2], bz = ps[2 * i + 3];
+      const L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
+      const nx = -(bz - az) / L * hw, nz = (bx - ax) / L * hw;
+      mapTri(roads, [ax + nx, 0.05, az + nz], [ax - nx, 0.05, az - nz], [bx - nx, 0.05, bz - nz], mapRoadCol, [0, 1, 0]);
+      mapTri(roads, [ax + nx, 0.05, az + nz], [bx - nx, 0.05, bz - nz], [bx + nx, 0.05, bz + nz], mapRoadCol, [0, 1, 0]);
+    }
+  });
+  G.parks.forEach(ps => mapFlat(parks, ps, 0.03, mapParkCol));
+  return { walls, roads, parks };
+}
+function loadMapData(D) {
+  if (!D.loading) D.loading = new Promise((ok, ko) => {
+    const s = document.createElement("script");
+    s.src = D.load;
+    s.onload = () => { D.ready = true; ok(); };
+    s.onerror = () => { D.loading = null; ko(); };
+    document.head.appendChild(s);
+  });
+  return D.loading;
+}
 
 const fadeMsg = document.getElementById("fadeMsg");
 function flightScreen(text, hold) {
@@ -5512,6 +5605,11 @@ function travelTo(id) {
   const D = DESTS[id];
   if (!state.hasHome) { log("Prima trova una casa: ti serve un posto dove tornare!"); return; }
   if (state.energy < 15) { log("Sei troppo stanco per un volo: prima riposati un po'."); return; }
+  if (D.load && !D.ready) {   // mappa non ancora caricata: la scarico, poi si riparte da qui
+    log(`Carico la mappa di ${D.name}...`);
+    loadMapData(D).then(() => travelTo(id), () => log(`Non riesco a caricare la mappa di ${D.name}.`));
+    return;
+  }
   if (!spend(D.cost)) return;
   closePanel();
   flightScreen(`Volo per ${D.name} ${D.flag}<br><small>${D.hours} ore di volo...</small>`, 2400);
