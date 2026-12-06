@@ -351,7 +351,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
-        <p><b>1.15.0</b> · Canile Miami: quando adotti un cane puoi dargli il nome che vuoi (max 12 caratteri).</p>
+        <p><b>1.15.0</b> · Canile Miami: quando adotti un cane puoi dargli il nome che vuoi (max 12 caratteri). Grugliasco più leggibile: la mappa mostra solo il centro del paese, con l'Autonoleggio dove puoi salire su un'auto parcheggiata e guidarla per la città.</p>
         <p><b>1.14.1</b> · Minimappa: ogni luogo ha la sua icona in un cerchietto, anche Sakura Sushi e il Canile Miami.</p>
         <p><b>1.14.0</b> · Ordinare vuol dire ricevere: cocktail, cene, pizze, snack, bibite e gelati arrivano nello zaino e si consumano con Z. Se lo zaino è pieno non paghi.</p>
         <p><b>1.13.0</b> · Nuova destinazione: Grugliasco, raggiungibile in aereo dall'aeroporto (100$, 9 ore). Le strade, i palazzi e i parchi sono quelli veri, presi da OpenStreetMap.</p>
@@ -1166,6 +1166,8 @@ function buildCar(color, convertible) {
 // ingombro dell'auto per le collisioni (lunga 7.2 lungo x, larga 2.85 lungo z, ruotata di ry)
 function carSolid(x, z, ry) { const along = Math.abs(Math.cos(ry || 0)) > 0.5; return { x, z, w: along ? 7.2 : 2.9, d: along ? 2.9 : 7.2, h: 1.6 }; }
 const cars = [];
+// auto del mondo attivo: a Miami il traffico, altrove le auto che si noleggiano (es. Grugliasco)
+const activeCars = () => world === OUTDOOR ? cars : (world.cars || []);
 function spawnCar(axis, lane, pos, dir, sp) { cars.push({ g: buildCar(pick(CAR_COLORS), rnd() < 0.35), axis, lane, pos, dir, sp, v: sp }); }
 for (let i = 0; i < 4; i++) { spawnCar("z", 63, -240 + i * 125, -1, rr(7, 10)); spawnCar("z", 57, -200 + i * 125, 1, rr(7, 10)); }
 for (const X of [-10, -90]) for (let i = 0; i < 2; i++) { spawnCar("z", X + 3, -150 + i * 250, -1, rr(9, 12)); spawnCar("z", X - 3, -50 + i * 250, 1, rr(9, 12)); }
@@ -3598,6 +3600,8 @@ function currentAction() {
   const dSeat = st ? Math.hypot((st.nx ?? st.x) - player.position.x, (st.nz ?? st.z) - player.position.z) - (st.r || 1.6) + 1.6 : Infinity;
   const dHs = hs ? Math.hypot(hs.x - player.position.x, hs.z - player.position.z) : Infinity;
   if (world !== OUTDOOR) {
+    const cc = nearestCar();
+    if (cc) return { text: "Premi <b>E</b> per salire in macchina", run: () => enterCar(cc) };
     if (st && dSeat < dHs) return { text: `Premi <b>E</b> per ${st.bed ? "sdraiarti" : "sederti"}`, run: () => sitDown(st) };
     if (hs) return hs.exit ? { text: "Premi <b>E</b> per uscire", run: exitPlace } : { text: `Premi <b>E</b>: ${hs.icon} ${hs.name}`, run: () => hs.run ? hs.run() : openPanel(hs) };
     return null;
@@ -3921,9 +3925,9 @@ const bedMenu = { name: "Letto", desc: () => `Energia: ${Math.round(state.energy
 // ---- macchine ----
 let driving = null;
 function nearestCar() {
-  if (world !== OUTDOOR || driving) return null;
+  if (driving) return null;
   let best = null, bd = 4.4;
-  for (const c of cars) {
+  for (const c of activeCars()) {
     const d = Math.hypot(c.g.position.x - player.position.x, c.g.position.z - player.position.z);
     if (d < bd) { bd = d; best = c; }
   }
@@ -3931,6 +3935,7 @@ function nearestCar() {
 }
 function enterCar(c) {
   driving = c; c.driven = true; c.parked = false;
+  if (c.solid) { world.solids.splice(world.solids.indexOf(c.solid), 1); c.solid = null; }   // mentre guidi l'auto non blocca te stesso
   c.heading = c.g.rotation.y; c.speed = 0;
   player.visible = false; dist = 15;
   document.getElementById("speedo").classList.remove("hidden");
@@ -3943,6 +3948,7 @@ function exitCar() {
   const free = spots.find(([px, pz]) => !blocked(px, pz));
   if (!free) { log("Non c'è spazio per scendere qui!"); return; }
   driving = null; c.driven = false; c.parked = true; c.speed = 0;
+  if (world.cars && world.cars.includes(c)) { c.solid = carSolid(x, z, a); world.solids.push(c.solid); }   // l'auto lasciata a terra torna un ostacolo
   document.getElementById("speedo").classList.add("hidden");
   player.visible = true;
   player.position.set(free[0], 0, free[1]);
@@ -3953,16 +3959,18 @@ function carBlocked(c, x, z, a, dir) {
   const fx = Math.cos(a), fz = -Math.sin(a);
   for (const t of [0, 3.5 * dir]) {
     const px = x + fx * t, pz = z + fz * t;
-    if (px > 140 || blocked(px, pz, 0.9)) return true;
+    if ((world === OUTDOOR && px > 140) || blocked(px, pz, 0.9)) return true;
     // muretto del lungomare: l'auto si ferma davanti, salvo se è più basso della soglia
-    if (Math.abs(px - CURB_X) < 0.25 + 0.9 && curbTop(pz) > CURB_CLIMB) return true;
+    if (world === OUTDOOR && Math.abs(px - CURB_X) < 0.25 + 0.9 && curbTop(pz) > CURB_CLIMB) return true;
   }
   // macchine e persone bloccano solo se ti stai avvicinando
   const ox = c.g.position.x, oz = c.g.position.z;
   const closer = (p, r) => Math.hypot(p.x - x, p.z - z) < r && Math.hypot(p.x - x, p.z - z) < Math.hypot(p.x - ox, p.z - oz);
-  for (const o of cars) if (o !== c && closer(o.g.position, 7.4)) return true;
-  for (const n of npcs) if (closer(n.g.position, 3.2)) return true;
-  for (const p of peds) if (p.g.visible && closer(p.g.position, 3.2)) return true;
+  for (const o of activeCars()) if (o !== c && closer(o.g.position, 7.4)) return true;
+  if (world === OUTDOOR) {
+    for (const n of npcs) if (closer(n.g.position, 3.2)) return true;
+    for (const p of peds) if (p.g.visible && closer(p.g.position, 3.2)) return true;
+  }
   return false;
 }
 const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -4126,10 +4134,11 @@ const camTarget = new THREE.Vector3(), camWanted = new THREE.Vector3();
 let elapsed = 0;
 
 function updateCars(dt) {
-  const stops = cars.filter(o => o.parked || o.driven).map(o => o.g.position);
+  const list = activeCars();
+  const stops = list.filter(o => o.parked || o.driven).map(o => o.g.position);
   if (world === OUTDOOR && !driving) stops.push(player.position);
-  for (const p of peds) if (p.onRoad && !p.hidden) stops.push(p.g.position);   // le auto si fermano per chi attraversa
-  for (const c of cars) {
+  if (world === OUTDOOR) for (const p of peds) if (p.onRoad && !p.hidden) stops.push(p.g.position);   // le auto si fermano per chi attraversa
+  for (const c of list) {
     if (c.driven) { driveCar(c, dt); continue; }
     if (c.parked) continue;
     const hx = c.axis === "x" ? c.dir : 0, hz = c.axis === "z" ? c.dir : 0;
@@ -4140,7 +4149,7 @@ function updateCars(dt) {
       const along = rx * hx + rz * hz, lat = Math.abs(rx * hz - rz * hx);
       if (along > 0 && along < 11 && lat < 2.8) target = 0;
     }
-    for (const o of cars) {
+    for (const o of list) {
       if (o === c || o.parked || o.driven || o.axis !== c.axis || o.lane !== c.lane) continue;
       const gap = (o.pos - c.pos) * c.dir;
       if (gap > 0 && gap < 11) target = 0;
@@ -5538,7 +5547,16 @@ const DESTS = {
       const I = newCity({ w: G.w, d: G.d, skyTop: "#7fb6e8", skyBottom: "#f3ead8", groundLight: 0xd8ccb4, amb: 0.9, key: 0.8,
         floor: M(0xd6cfb9, { roughness: 0.95 }) });
       I.spawn = { x: G.spawn.x, z: G.spawn.z };
-      I.welcome = "Benvenuto a Grugliasco! Strade, palazzi e parchi sono quelli veri, disegnati da OpenStreetMap.";
+      I.welcome = "Benvenuto nel centro di Grugliasco! Strade, palazzi e parchi sono quelli veri, disegnati da OpenStreetMap. Cerca l'Autonoleggio: lì puoi salire in macchina.";
+      // auto da noleggiare: ferme lungo la strada vicino all'Autonoleggio
+      I.cars = [];
+      [[-15.1, 36.9, 2.894], [-16.6, 46.4, -0.047], [-76.4, 24.8, 2.974]].forEach(([x, z, a]) => {
+        const g = buildCar(pick(CAR_COLORS), false); I.scene.add(g); g.position.set(x, 0, z); g.rotation.y = a;
+        const c = { g, axis: "z", lane: 0, pos: 0, dir: 1, sp: 0, v: 0, parked: true };
+        c.solid = carSolid(x, z, a); I.solids.push(c.solid); I.cars.push(c);
+      });
+      spot(I, { name: "Autonoleggio", icon: "🚗", x: -9, z: 40, r: 6,
+        run: () => log("Autonoleggio: avvicinati a un'auto parcheggiata e premi E per salire. Quando scendi la lasci lì.") });
       const { walls, roads, parks } = mapBuild(G);
       const addMapMesh = (bundle, mat, cast) => {
         if (!bundle.p.length) return;
