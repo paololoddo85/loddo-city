@@ -268,6 +268,7 @@
       <li>❤️ Fatti degli <b>amici</b> a Lummus Park: parla con loro, invitali a mangiare.</li>
       <li>🛍 Spendi bene: spesa, vestiti, telefono, console e videogiochi, gelati.</li>
       <li>✈ <b>Viaggia</b>: dall'aeroporto voli davvero a Roma, Londra, New York e Tokyo.</li>
+      <li>🐕 <b>Adotta un cane</b> al Canile Miami: ti seguirà per la città.</li>
     </ul>
 
     <div class="cols">
@@ -350,6 +351,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.12.0</b> · Canile Miami: nei box puoi adottare un cane (30$, serve una casa). Il cane ti segue per la città e con E lo coccoli. Palazzi proporzionati alle persone: le porte sono più alte del personaggio.</p>
         <p><b>1.11.0</b> · Le novità si aprono solo con il bottone 🆕 Novità, nella schermata iniziale.</p>
         <p><b>1.10.0</b> · Città più viva: dietro i palazzi ci sono giardini, mercatini, food truck, parchi giochi, campetti e murales. Ovunque passanti che vanno da qualche parte (premi E per salutarli), e il pulsante per controllare gli aggiornamenti.</p>
         <p><b>1.9.1</b> · Il muretto del lungomare ferma le auto: non si sale sopra, a meno che sia davvero basso.</p>
@@ -393,7 +395,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.11.0", GAME_DATE = "5 dicembre 2026";
+const GAME_VERSION = "1.12.0", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -667,11 +669,11 @@ function neonSign(text, color, width) {
   return mesh;
 }
 function roofSign(g, text, neon, width, y, z) {
-  const h = width / 4;
-  add(B(width + 0.4, h + 0.2, 0.25), 0x241d4d, 0, y + h / 2, z, g);
-  for (const sx of [-width * 0.35, width * 0.35]) add(B(0.18, 0.8, 0.18), 0x444444, sx, y - 0.3, z, g);
+  const h = width / 4, k = 1 / g.scale.y;   // k: annulla lo stiramento verticale del palazzo sull'insegna
+  add(B(width + 0.4, h + 0.2, 0.25), 0x241d4d, 0, y + h / 2, z, g).scale.y = k;
+  for (const sx of [-width * 0.35, width * 0.35]) add(B(0.18, 0.8, 0.18), 0x444444, sx, y - 0.3, z, g).scale.y = k;
   const s = neonSign(text, neon, width);
-  s.position.set(0, y + h / 2, z + 0.14); g.add(s);
+  s.position.set(0, y + h / 2, z + 0.14); s.scale.y = k; g.add(s);
 }
 if (document.fonts && document.fonts.load) document.fonts.load("80px Pacifico").then(() => signDrawers.forEach(f => f())).catch(() => {});
 
@@ -726,15 +728,22 @@ const places = [
   { id: "negozi", name: "Sunshine Mall", kind: "shop", strip: "collinsW", z: 135, lw: 34, ld: 20, h: 10,
     wall: 0xbde0fe, trim: 0xffffff, glass: 0x2f6f8f, awn: 0xff4fa3, neon: 0xff4fa3, sign: "Sunshine Mall" },
   { id: "aeroporto", name: "Aeroporto", kind: "airport", strip: "washW", z: -135, lw: 64, ld: 26, h: 11, neon: 0x22e1ff,
-    sign: "Loddo Intl Airport" }
+    sign: "Loddo Intl Airport" },
+  { id: "canile", name: "Canile Miami", kind: "shop", strip: "washE", z: -58, lw: 22, ld: 16, h: 8,
+    wall: 0xd7f2d0, trim: 0xffffff, glass: 0x4a7fa6, awn: 0x2a9d8f, neon: 0x7cff6b, sign: "Canile Miami" }
 ];
 
+// Proporzioni: il personaggio è alto circa 2.8 unità e le porte erano più basse di lui.
+// Ogni palazzo viene allungato in verticale di BUILD_KY (piani, vetrine, porte, insegne),
+// così la porta è più alta di una persona e i piani hanno l'altezza giusta.
+const BUILD_KY = 1.4;
 // Gruppo orientato sul fronte strada: in locale la facciata guarda +z
-function stripGroup(stripName, z, ld) {
+function stripGroup(stripName, z, ld, ky = BUILD_KY) {
   const s = STRIPS[stripName];
   const g = new THREE.Group();
   g.position.set(s.front - s.face * ld / 2, 0, z);
   g.rotation.y = s.face * Math.PI / 2;
+  g.scale.y = ky;
   scene.add(g);
   return g;
 }
@@ -779,18 +788,22 @@ function buildShop(g, o) {
   add(B(w + 0.4, 0.6, d + 0.4), trim, 0, h + 0.3, 0, g);
   add(B(w - 2, 0.1, 0.1), Glow(neon), 0, 4.45, d / 2 + 0.3, g);
   roofSign(g, o.sign, neon, Math.min(w * 0.8, 15), h + 1, d / 2 - 1);
-  if (o.tables) for (const tx of [-w * 0.3, 0, w * 0.3]) {                    // tavolini sul marciapiede
-    const tz = d / 2 + 4.2;
-    add(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 14), 0xffffff, tx, 0.78, tz, g);
-    add(new THREE.CylinderGeometry(0.05, 0.05, 0.78, 6), 0x555555, tx, 0.39, tz, g);
-    for (const cx of [-0.9, 0.9]) {
-      add(B(0.45, 0.5, 0.45), awn, tx + cx, 0.25, tz, g);
-      g.updateMatrixWorld(true);
-      const wp = g.localToWorld(new THREE.Vector3(tx + cx, 0, tz));
-      outdoorSeats.push({ x: wp.x, z: wp.z, ry: (cx < 0 ? Math.PI / 2 : -Math.PI / 2) + g.rotation.y, y: -0.3 });
+  if (o.tables) {
+    // i tavolini restano della giusta altezza: sono in un sottogruppo che annulla lo stiramento del palazzo
+    const tg = new THREE.Group(); tg.scale.y = 1 / g.scale.y; g.add(tg);
+    for (const tx of [-w * 0.3, 0, w * 0.3]) {
+      const tz = d / 2 + 4.2;
+      add(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 14), 0xffffff, tx, 0.78, tz, tg);
+      add(new THREE.CylinderGeometry(0.05, 0.05, 0.78, 6), 0x555555, tx, 0.39, tz, tg);
+      for (const cx of [-0.9, 0.9]) {
+        add(B(0.45, 0.5, 0.45), awn, tx + cx, 0.25, tz, tg);
+        g.updateMatrixWorld(true);
+        const wp = g.localToWorld(new THREE.Vector3(tx + cx, 0, tz));
+        outdoorSeats.push({ x: wp.x, z: wp.z, ry: (cx < 0 ? Math.PI / 2 : -Math.PI / 2) + g.rotation.y, y: -0.3 });
+      }
+      add(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), 0xdddddd, tx, 1.2, tz, tg);
+      add(new THREE.ConeGeometry(1.4, 0.5, 10), awn, tx, 2.45, tz, tg);
     }
-    add(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), 0xdddddd, tx, 1.2, tz, g);
-    add(new THREE.ConeGeometry(1.4, 0.5, 10), awn, tx, 2.45, tz, g);
   }
 }
 
@@ -873,7 +886,8 @@ function buildPark(pl) {
 const reserved = {};
 places.forEach(pl => {
   if (pl.kind === "park") { buildPark(pl); pl.top = 2; return; }
-  const g = stripGroup(pl.strip, pl.z, pl.ld);
+  const ky = pl.kind === "airport" ? 1 : BUILD_KY;   // l'aeroporto resta com'è: ha l'aereo dentro
+  const g = stripGroup(pl.strip, pl.z, pl.ld, ky);
   pl.group = g;
   pl.x = g.position.x; pl.w = pl.ld; pl.d = pl.lw;
   const o = Object.assign({}, pl, { w: pl.lw, d: pl.ld });
@@ -885,9 +899,9 @@ places.forEach(pl => {
     add(B(46, 0.04, 76), 0x8a8d93, pl.x - pl.ld / 2 - 22, 0.02, pl.z).userData.noCast = true;
   }
   else buildShop(g, o);
-  solids.push({ x: pl.x, z: pl.z, w: pl.w, d: pl.d, h: pl.h + 4 });
+  solids.push({ x: pl.x, z: pl.z, w: pl.w, d: pl.d, h: (pl.h + 4) * ky });
   (reserved[pl.strip] = reserved[pl.strip] || []).push([pl.z - pl.lw / 2 - 1, pl.z + pl.lw / 2 + 1]);
-  pl.top = pl.h + 4;
+  pl.top = (pl.h + 4) * ky;
 });
 
 // ---- Riempimento isolati con hotel art déco e grattacieli ----
@@ -911,7 +925,7 @@ for (const sn in STRIPS) for (const [b0, b1] of BLOCKS) {
       frame: pick([0xe8eef2, 0x2b3a46, 0xcfd8dc, 0xf5f0e6]), neon, sign: sn === "collinsE" ? sign : null });
     else buildDeco(g, { w: lw, h, d: ld, wall: pick(WALLS), trim: pick(TRIMS), glass: pick(GLASSES), neon,
       sign, round: rnd() < 0.3, finSide: rnd() < 0.5 ? -1 : 1 });
-    solids.push({ x: g.position.x, z, w: ld, d: lw, h: h + 4 });
+    solids.push({ x: g.position.x, z, w: ld, d: lw, h: (h + 4) * BUILD_KY });
     doorList.push({ strip: sn, z, kind: tower ? "tower" : sign ? "hotel" : "home", name: sign });
     zc += lw + rr(1, 2.5);
   }
@@ -1947,8 +1961,8 @@ function pedTick(p, dt) {
 
 // ---- cani al guinzaglio ----
 const leashMat = new THREE.LineBasicMaterial({ color: 0x222222 });
-function makeDog(col) {
-  const g = new THREE.Group(); scene.add(g);
+function makeDog(col, into) {
+  const g = new THREE.Group(); (into || scene).add(g);
   add(B(0.34, 0.32, 0.8), col, 0, 0.45, 0, g);
   add(B(0.3, 0.3, 0.34), col, 0, 0.7, 0.5, g);
   add(B(0.14, 0.1, 0.14), 0x222222, 0, 0.66, 0.72, g);
@@ -1956,7 +1970,7 @@ function makeDog(col) {
   const legs = [[-0.11, 0.28], [0.11, 0.28], [-0.11, -0.28], [0.11, -0.28]].map(([x, z]) => add(B(0.09, 0.3, 0.09), col, x, 0.15, z, g));
   const tail = add(B(0.06, 0.06, 0.32), col, 0, 0.62, -0.5, g); tail.rotation.x = 0.6;
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), leashMat);
-  line.frustumCulled = false; scene.add(line);
+  line.frustumCulled = false; (into || scene).add(line);
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return { g, legs, tail, line, ph: 0 };
 }
@@ -1977,6 +1991,17 @@ function dogTick(p, dt) {
   a.setXYZ(0, handV.x, handV.y, handV.z); a.setXYZ(1, D.g.position.x + Math.sin(D.g.rotation.y) * 0.5, D.g.position.y + 0.65, D.g.position.z + Math.cos(D.g.rotation.y) * 0.5);
   a.needsUpdate = true;
 }
+
+// ---- il tuo cane (adottato al canile): ti segue per la città ----
+const petOwner = { H: P, speed: 6, dog: null, g: {
+  get position() { return player.position; }, get rotation() { return player.rotation; },
+  get visible() { return world === OUTDOOR && !driving; } } };
+function syncPet() {
+  if (petOwner.dog) { scene.remove(petOwner.dog.g); scene.remove(petOwner.dog.line); petOwner.dog = null; }
+  if (state.pet) petOwner.dog = makeDog(state.pet.col);
+}
+function petTick(dt) { if (petOwner.dog) dogTick(petOwner, dt); }
+function petPet() { act({ fun: 8, text: `${state.pet.name} ti riempie di leccate! 🐾` }); }
 
 // ---- la gente della città ----
 for (let i = 0; i < 40; i++) {
@@ -2821,6 +2846,64 @@ const INTERIORS = {
     return I;
   }
 };
+// ---------- CANILE MIAMI: box con i cani da adottare ----------
+const SHELTER_DOGS = [
+  { name: "Biscotto", col: 0xd9a066, info: "Meticcio color biscotto: timido all'inizio, poi goloso e affettuoso." },
+  { name: "Nuvola", col: 0xf4efe6, info: "Bianco come una nuvola, adora correre sulla spiaggia." },
+  { name: "Rocky", col: 0x2b2b2b, info: "Nero e robusto: abbaia solo ai gabbiani." },
+  { name: "Briciola", col: 0xb5651d, info: "Piccolo e vivacissimo: scodinzola sempre." }
+];
+const ADOPT_FEE = 30;
+const isAdopted = name => !!state.pet && state.pet.name === name;
+function adoptDog(dog) {
+  if (!act({ cost: ADOPT_FEE, min: 30 })) return;
+  state.pet = { name: dog.name, col: dog.col };
+  syncPet();
+  log(`🐕 ${dog.name} è tuo! Ti seguirà per la città: premi E per coccolarlo.`);
+}
+INTERIORS.canile = () => {
+  const I = newInterior({ w: 22, d: 16, h: 4.8, bg: 0x1f2b26, camDist: 9,
+    floor: canvasMat(tiles("#e8dccb", "#cbbba6", 3), 6, 5, { roughness: 0.9 }),
+    wall: canvasMat(bands("#dff5e1", [[0, 0.08, "#2a9d8f"], [0.7, 0.03, "#ffd23f"]]), 6, 1), ceil: M(0xf4f4f0), amb: 0.85, key: 0.45 });
+  I.welcome = "Canile Miami: qui aspettano una famiglia. Avvicinati a un box e premi E.";
+  for (const x of [-6, 0, 6]) deco(I, B(1.2, 0.04, 1.2), Glow(0xffffff), x, 4.78, 0);
+  put(neonSign("Canile Miami", 0x7cff6b, 8), I, 0, 3.9, -7.92);
+  // box dei cani, in fila lungo la parete di fondo
+  SHELTER_DOGS.forEach((dog, i) => {
+    const x = -7.5 + i * 5, z = -5.6;
+    I.solids.push({ x, z, w: 3.6, d: 2.6, h: 1.5 });
+    deco(I, B(3.6, 0.05, 2.6), 0xc9b8a0, x, 0.03, z);
+    deco(I, B(3.6, 1.5, 0.12), 0xb8c4cc, x, 0.75, z - 1.3);
+    for (const sx of [-1.8, 1.8]) deco(I, B(0.12, 1.5, 2.6), 0xb8c4cc, x + sx, 0.75, z);
+    deco(I, B(3.6, 0.1, 0.1), 0xb8c4cc, x, 1.45, z + 1.3);
+    for (let bx = -1.5; bx <= 1.5; bx += 0.75) deco(I, B(0.05, 1.5, 0.05), 0xb8c4cc, x + bx, 0.75, z + 1.3);
+    deco(I, new THREE.CylinderGeometry(0.18, 0.14, 0.1, 12), 0xe63946, x + 1.1, 0.08, z - 0.7);
+    const D = makeDog(dog.col, I.scene); D.line.visible = false;
+    D.g.position.set(x - 0.2, 0, z - 0.2);
+    I.ticks.push(t => { D.g.visible = !isAdopted(dog.name); D.tail.rotation.y = Math.sin(t * 12 + i) * 0.6; });
+    spot(I, { name: `Box di ${dog.name}`, icon: "🐕", x, z: z + 2.2, r: 2.4,
+      desc: () => isAdopted(dog.name) ? `${dog.name} è già a casa con te! 🐾`
+        : `${dog.info} Adozione: ${usd(ADOPT_FEE)}.` + (state.hasHome ? "" : " Un cane ha bisogno di una casa: prima comprane una."),
+      actions: () => {
+        if (isAdopted(dog.name)) return [];
+        if (state.pet) return [{ label: `Hai già ${state.pet.name}: un cane alla volta`, disabled: true, run() {} }];
+        if (!state.hasHome) return [{ label: "Serve prima una casa", disabled: true, run() {} }];
+        return [{ label: `🐕 Adotta ${dog.name} (${usd(ADOPT_FEE)})`, run: () => adoptDog(dog) }];
+      } });
+  });
+  // accoglienza: scrivania sulla parete sinistra
+  solidBox(I, 1.2, 1, 3.2, 0xffffff, -8.6, 0.5, 2);
+  deco(I, B(1.3, 0.06, 3.3), M(0x3b3b46, { roughness: 0.3 }), -8.6, 1.02, 2);
+  staff(I, -10, 2, Math.PI / 2, { shirt: 0x2a9d8f, hair: 0x6b4a33, skin: 0xe0ac69 });
+  spot(I, { name: "Accoglienza", icon: "🗂", x: -7.6, z: 2,
+    desc: "Moduli di adozione e ciotole di croccantini. La volontaria controlla che la casa sia pronta per un cane.", actions: () => [] });
+  // angolo giochi
+  const rug = deco(I, new THREE.CircleGeometry(2.4, 32), 0xffd6a5, 6, 0.012, 3); rug.rotation.x = -Math.PI / 2; rug.userData.noCast = true;
+  deco(I, new THREE.SphereGeometry(0.2, 10, 8), 0xff4fa3, 5.6, 0.2, 2.6);
+  deco(I, new THREE.SphereGeometry(0.2, 10, 8), 0x22e1ff, 6.6, 0.2, 3.6);
+  plant(I, 9.6, 6.4, 1.1);
+  return I;
+};
 function buildInterior(pl) { return finishInterior(INTERIORS[pl.id]()); }
 
 // ================= MAC DONALD E SUSHI: ORDINI, CONSEGNA E CIBO DA MANGIARE =================
@@ -3504,6 +3587,8 @@ function currentAction() {
   if (c) return { text: "Premi <b>E</b> per salire in macchina", run: () => enterCar(c) };
   const pl = nearestPlace();
   if (pl) return pl.kind === "park" ? { text: `Premi <b>E</b>: ${pl.name}`, run: () => openPanel(pl) } : { text: `Premi <b>E</b> per entrare: ${pl.name}`, run: () => enterPlace(pl) };
+  if (petOwner.dog && petOwner.dog.g.visible && Math.hypot(petOwner.dog.g.position.x - player.position.x, petOwner.dog.g.position.z - player.position.z) < 2.5)
+    return { text: `Premi <b>E</b> per coccolare ${state.pet.name}`, run: petPet };
   if (dr) return { text: "Zaino pieno: non puoi raccogliere altro", run: () => log(FULL) };
   return null;
 }
@@ -4104,6 +4189,7 @@ function update(dt) {
   if (hudTimer <= 0) { hudTimer = 0.25; updateHUD(); if (world === OUTDOOR) updateSky(); }
   npcs.forEach(n => pedTick(n, dt));
   updatePeds(dt);
+  petTick(dt);
   updateCars(dt);
   if (world === OUTDOOR) { updateWater(elapsed); outdoorTicks.forEach(f => f(elapsed, dt)); }
   else world.ticks.forEach(f => f(elapsed, dt));
@@ -5516,6 +5602,7 @@ function loadGame(i) {
       player.position.set(w.x != null ? w.x : 80, 0, w.z != null ? w.z : 0); player.rotation.y = w.ry || 0;
       yaw = 1.25; pitch = 0.32; dist = 15;
     }
+    syncPet();
     updateWallet(); updateBagBtn(); updatePhoneBtn(); renderFriends(); updateHUD();
     log(`📂 Partita caricata dallo slot ${i}: giorno ${state.day}, ore ${hhmm(state.time)}.`);
   });
