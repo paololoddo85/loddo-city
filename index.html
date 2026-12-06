@@ -309,6 +309,7 @@
       </ul>
       <ul>
         <li>🚿 <b>Igiene</b>: doccia a casa o un tuffo in mare.</li>
+        <li>🏊 <b>Nuoto</b>: oltre la spiaggia nuoti nel mare, più piano e con energia che cala. Premi <kbd>E</kbd> vicino a una barca per salirci.</li>
         <li>🎉 <b>Svago</b>: TV, console, piano, amici, guidare, il Mall.</li>
       </ul>
     </div>
@@ -321,7 +322,8 @@
     </div>
 
     <h3>Lavoro</h3>
-    <p>Scegli al Job Center: <b>Commesso</b> ($50, Supermercato), <b>Pizzaiolo</b> ($65, Da Costa) o <b>Cameriere</b> ($80, L'Elite9).
+    <p>Scegli al Job Center: <b>Commesso</b> ($50, Supermercato), <b>Pizzaiolo</b> ($65, Da Costa), <b>Cameriere</b> ($80, L'Elite9)
+      o <b>Bagnino</b> ($70, in spiaggia: premi E vicino a una torretta).
       Un turno al giorno, dalle 7 alle 22, se hai energia. Durante il turno segui la <b>freccia gialla</b> e premi E:
       hai 150 secondi, e se sei veloce ricevi la mancia.</p>
 
@@ -351,6 +353,8 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.17.0</b> · Nuoto: oltre la spiaggia puoi nuotare nel mare (più lento, consuma energia). Le barche sono raggiungibili: nuota fino a una e premi <kbd>E</kbd> per salire a bordo; <kbd>E</kbd> di nuovo per tuffarti.</p>
+        <p><b>1.16.0</b> · Nuovo lavoro: il <b>Bagnino</b> ($70 a turno). Lo trovi al Job Center e fai il turno in spiaggia, premendo E vicino a una torretta: prendi il salvagente e lo porti al bagnante in difficoltà.</p>
         <p><b>1.15.0</b> · Canile Miami: quando adotti un cane puoi dargli il nome che vuoi (max 12 caratteri). Grugliasco più leggibile: la mappa mostra solo il centro del paese, con l'Autonoleggio dove puoi salire su un'auto parcheggiata e guidarla per la città.</p>
         <p><b>1.14.1</b> · Minimappa: ogni luogo ha la sua icona in un cerchietto, anche Sakura Sushi e il Canile Miami.</p>
         <p><b>1.14.0</b> · Ordinare vuol dire ricevere: cocktail, cene, pizze, snack, bibite e gelati arrivano nello zaino e si consumano con Z. Se lo zaino è pieno non paghi.</p>
@@ -399,7 +403,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.15.0", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.17.0", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1131,7 +1135,7 @@ for (let i = 0; i < 16; i++) {
 }
 const yachts = [];
 for (let i = 0; i < 5; i++) {
-  const g = new THREE.Group(); g.position.set(rr(200, 360), 0, rr(-250, 250)); g.rotation.y = rr(0, TAU); scene.add(g);
+  const g = new THREE.Group(); g.position.set(rr(175, 260), 0, rr(-180, 180)); g.rotation.y = rr(0, TAU); scene.add(g);
   add(B(10, 1.2, 3.2), 0xffffff, 0, 0.4, 0, g);
   add(B(2.26, 1.2, 2.26), 0xffffff, 5, 0.4, 0, g).rotation.y = Math.PI / 4;
   add(B(10.05, 0.22, 3.25), pick([0x22e1ff, 0xff4fa3, 0x1d3557]), 0, 0.05, 0, g);
@@ -2073,7 +2077,7 @@ scene.traverse(o => {
 });
 
 // ================= MONDO CORRENTE (esterno o interno di un locale) =================
-const OUTDOOR = { scene, solids, obstacles, bounds: [-195, 166, -246, 246], labels: [], hotspots: [], seats: outdoorSeats };
+const OUTDOOR = { scene, solids, obstacles, bounds: [-195, 330, -246, 246], labels: [], hotspots: [], seats: outdoorSeats };
 let world = OUTDOOR, currentPlace = null, snapCam = false;
 
 // Etichette dei luoghi
@@ -3606,6 +3610,14 @@ function currentAction() {
     if (hs) return hs.exit ? { text: "Premi <b>E</b> per uscire", run: exitPlace } : { text: `Premi <b>E</b>: ${hs.icon} ${hs.name}`, run: () => hs.run ? hs.run() : openPanel(hs) };
     return null;
   }
+  if (nearLifeguardTower() !== null && state.job === "Bagnino") {
+    const why = shiftWhy("Bagnino");
+    return why ? { text: `Postazione del bagnino: ${why}`, run: () => log(`Non puoi iniziare il turno: ${why}.`) }
+      : { text: `Premi <b>E</b>: inizia il turno da bagnino ($${JOBS.Bagnino.pay})`, run: () => startShift("Bagnino") };
+  }
+  if (player.onBoat) return { text: "Premi <b>E</b> per tuffarti in mare", run: jumpOff };
+  const yb = nearestYacht();
+  if (yb) return { text: "Premi <b>E</b> per salire sulla barca", run: () => boardYacht(yb) };
   const n = nearestNPC();
   if (n) return { text: `Premi <b>E</b> per parlare con ${n.name}`, run: () => openDialog(n) };
   const pp = nearestPed();
@@ -3680,7 +3692,7 @@ const T = {
     ["Che lavoro mi consigli?", () => "job"],
     ["Grazie, ci vediamo!", () => end(n, 1)]
   ] }),
-  job: n => ({ say: "Il commesso sistema gli scaffali al Supermercato ($50), il pizzaiolo sforna pizze da Da Costa ($65), il cameriere serve da L'Elite9 ($80).", opts: [
+  job: n => ({ say: "Il commesso sistema gli scaffali al Supermercato ($50), il pizzaiolo sforna pizze da Da Costa ($65), il cameriere serve da L'Elite9 ($80), il bagnino salva i bagnanti dalle torrette in spiaggia ($70).", opts: [
     ["Capito, grazie!", () => end(n, 1)]
   ] }),
   mood: n => {
@@ -4012,24 +4024,40 @@ function driveCar(c, dt) {
 const JOBS = {
   Commesso: { place: "supermercato", pay: 50, where: "al Supermercato", ask: "parla con la cassa" },
   Pizzaiolo: { place: "dacosta", pay: 65, where: "alla Pizzeria Da Costa", ask: "chiedi al bancone" },
-  Cameriere: { place: "elite", pay: 80, where: "da L'Elite9", ask: "chiedi al maître" }
+  Cameriere: { place: "elite", pay: 80, where: "da L'Elite9", ask: "chiedi al maître" },
+  Bagnino: { place: "spiaggia", pay: 70, where: "in spiaggia, dalle torrette", ask: "vai alla postazione dei bagnini" }
 };
 const SHIFT_TIME = 150;
 let shift = null;
+function shiftWhy(job) {
+  if (state.job !== job) return "serve il lavoro dal Job Center";
+  if (state.workedToday) return "oggi hai già lavorato";
+  if (state.time < 7 * 60 || state.time >= 22 * 60) return "si lavora dalle 7 alle 22";
+  if (state.energy < 25) return "sei troppo stanco";
+  return "";
+}
 function shiftAction(job) {
-  const J = JOBS[job];
-  let why = "";
-  if (state.job !== job) why = "serve il lavoro dal Job Center";
-  else if (state.workedToday) why = "oggi hai già lavorato";
-  else if (state.time < 7 * 60 || state.time >= 22 * 60) why = "si lavora dalle 7 alle 22";
-  else if (state.energy < 25) why = "sei troppo stanco";
+  const J = JOBS[job], why = shiftWhy(job);
   return { label: why ? `Turno da ${job.toLowerCase()} (${why})` : `Inizia il turno da ${job.toLowerCase()} ($${J.pay})`, disabled: !!why,
     run: () => { closePanel(); startShift(job); } };
+}
+// il bagnino lavora fuori, vicino alle torrette (x = 127) della spiaggia
+const LIFEGUARD_X = 127;
+function nearLifeguardTower() {
+  if (world !== OUTDOOR || driving) return null;
+  return towerZ.find(z => Math.hypot(player.position.x - (LIFEGUARD_X - 3.5), player.position.z - z) < 3) ?? null;
 }
 function shiftSteps(job, I) {
   const W = I.work, st = [];
   const table = () => { const [tx, tz] = pick(I.tablesAt); return [tx, tz + 2.2]; };
-  if (job === "Commesso") {
+  if (job === "Bagnino") {
+    const tz = nearLifeguardTower() ?? pick(towerZ);
+    for (let i = 0; i < 3; i++) {
+      st.push({ at: [LIFEGUARD_X - 3.5, tz], text: "Prendi il salvagente dalla postazione", carry: "buoy" });
+      st.push({ at: [139, tz + rr(-6, 6)], text: "Porta il salvagente al bagnante in difficoltà", carry: null });
+      st.push({ at: [LIFEGUARD_X - 3.5, tz], text: "Torna in postazione e controlla la spiaggia", carry: null });
+    }
+  } else if (job === "Commesso") {
     for (let i = 0; i < 4; i++) {
       const [ux, label] = pick(W.aisles), side = rnd() < 0.5 ? -1 : 1;
       st.push({ at: W.store, text: "Prendi uno scatolone in magazzino", carry: "box" });
@@ -4063,6 +4091,7 @@ function carryMesh(kind) {
   if (kind === "box") add(B(0.62, 0.45, 0.5), 0xc79a6b, 0, 0, 0, g);
   else if (kind === "plate") { add(new THREE.CylinderGeometry(0.32, 0.26, 0.05, 18), 0xffffff, 0, 0, 0, g); add(new THREE.SphereGeometry(0.15, 10, 8), 0xe76f51, 0, 0.08, 0, g); }
   else if (kind === "dough") add(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 18), 0xf3dfb5, 0, 0, 0, g);
+  else if (kind === "buoy") { const r = add(new THREE.TorusGeometry(0.3, 0.1, 8, 18), 0xff3b3b, 0, 0, 0, g); r.rotation.x = Math.PI / 2; }
   else { add(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 18), 0xe8a33d, 0, 0, 0, g); add(new THREE.CylinderGeometry(0.28, 0.28, 0.065, 18), 0xd62828, 0, 0.005, 0, g); }
   g.position.set(0, 1.45, 0.62);
   return carried[kind] = g;
@@ -4175,6 +4204,61 @@ function updateWater(t) {
   });
 }
 
+// ---- Nuoto e barche ----
+const SWIM_X = 150;                 // oltre questa linea (sul mare) si nuota; prima si cammina nell'acqua bassa
+const DECK_Y = 1.0;                 // altezza del ponte sopra la linea dell'acqua
+const SWIM_TILT = 1.35;             // corpo steso in avanti, a pancia in giù
+const DECK = { hx: 4.3, hz: 1.2 }, CABIN = { cx: -0.5, hx: 2.35, hz: 1.25 };   // coordinate locali della barca
+function swimNow() { return world === OUTDOOR && !sitting && !driving && !player.onBoat && player.position.x > SWIM_X; }
+function swimY(x, z) { return WATER_BASE + Math.sin(elapsed * 0.6) * 0.12 + waveY(x, z, elapsed) + 0.1; }
+function swimAnim(moving) {        // bracciate e gambe: più veloci se stai nuotando in avanti
+  const t = elapsed * (moving ? 7 : 2);
+  P.armL.rotation.x = -2.1 + Math.sin(t) * 0.9; P.armR.rotation.x = -2.1 - Math.sin(t) * 0.9;
+  P.legL.rotation.x = Math.sin(t) * 0.35; P.legR.rotation.x = -Math.sin(t) * 0.35;
+}
+// coordinate: mondo -> locali della barca e viceversa (la barca è ruotata di yacht.g.rotation.y)
+function localOf(b, x, z) {
+  const c = Math.cos(b.g.rotation.y), s = Math.sin(b.g.rotation.y), dx = x - b.g.position.x, dz = z - b.g.position.z;
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
+}
+function worldOf(b, lx, lz) {
+  const c = Math.cos(b.g.rotation.y), s = Math.sin(b.g.rotation.y);
+  return { x: b.g.position.x + lx * c + lz * s, z: b.g.position.z - lx * s + lz * c };
+}
+function inCabin(l) { return Math.abs(l.x - CABIN.cx) < CABIN.hx && Math.abs(l.z) < CABIN.hz; }
+function nearestYacht(r = 2.5) {   // la barca più vicina, se sei a meno di r dallo scafo
+  let best = null, bd = Infinity;
+  for (const b of yachts) {
+    const l = localOf(b, player.position.x, player.position.z);
+    const d = Math.hypot(Math.max(Math.abs(l.x) - 5, 0), Math.max(Math.abs(l.z) - 1.6, 0));
+    if (d < r && d < bd) { best = b; bd = d; }
+  }
+  return best;
+}
+function moveOnDeck(b, lx, lz) {
+  const w = worldOf(b, Math.max(-DECK.hx, Math.min(DECK.hx, lx)), Math.max(-DECK.hz, Math.min(DECK.hz, lz)));
+  player.position.x = w.x; player.position.z = w.z;
+}
+function constrainDeck(x0, z0) {   // sul ponte non si esce: la cabina blocca il passaggio
+  const b = player.onBoat, l = localOf(b, player.position.x, player.position.z);
+  if (inCabin(l)) { player.position.x = x0; player.position.z = z0; return; }
+  moveOnDeck(b, l.x, l.z);
+}
+function boardYacht(b) {
+  let l = localOf(b, player.position.x, player.position.z);
+  if (inCabin(l)) l = { x: 3.4, z: 0 };   // se sei dietro la cabina, ti metto a prua
+  player.onBoat = b;
+  moveOnDeck(b, l.x, l.z);
+  log("Sei salito sulla barca. Premi E per tuffarti in mare.");
+}
+function jumpOff() {
+  const b = player.onBoat, l = localOf(b, player.position.x, player.position.z);
+  const w = worldOf(b, l.x, (l.z < 0 ? -1 : 1) * 2.6);
+  player.onBoat = null;
+  player.position.x = w.x; player.position.z = w.z;
+  log("Splash! Sei in mare: nuota verso la prossima barca.");
+}
+
 function updateLabels() {
   for (const L of world.labels) {
     const hide = (L.hs && L.hs.visible && !L.hs.visible()) || Math.hypot(L.x - player.position.x, L.z - player.position.z) > L.max;
@@ -4190,6 +4274,10 @@ function updateLabels() {
 function update(dt) {
   elapsed += dt;
   let moving = false, run = 1;
+  // la barca resta solo se ci sei vicino: altrimenti sei in acqua o a terra
+  if (player.onBoat && (world !== OUTDOOR || Math.hypot(player.position.x - player.onBoat.g.position.x, player.position.z - player.onBoat.g.position.z) > 9)) player.onBoat = null;
+  const x0 = player.position.x, z0 = player.position.z;
+  const swim = swimNow();
   if (!paused && !sitting && !driving) {
     const up = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
     const down = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
@@ -4203,8 +4291,8 @@ function update(dt) {
     if (len > 0) {
       mx /= len; mz /= len;
       const tired = state.energy < 10;
-      run = (keys.ShiftLeft || keys.ShiftRight) && !tired ? 1.7 : tired ? 0.65 : 1;
-      const inWater = world === OUTDOOR && player.position.x > 142 ? 0.55 : 1;
+      run = swim ? 1 : (keys.ShiftLeft || keys.ShiftRight) && !tired ? 1.7 : tired ? 0.65 : 1;
+      const inWater = world === OUTDOOR && !player.onBoat && player.position.x > 142 ? (swim ? 0.5 : 0.55) : 1;
       const sp = 9 * run * inWater * dt;
       const nx = player.position.x + mx * sp;
       const nz = player.position.z + mz * sp;
@@ -4214,9 +4302,14 @@ function update(dt) {
       moving = true;
     }
   }
+  if (player.onBoat) constrainDeck(x0, z0);
   if (sitting) player.position.y = sitting.st.y;
+  else if (player.onBoat) player.position.y = player.onBoat.g.position.y + DECK_Y;
+  else if (swim) player.position.y = swimY(player.position.x, player.position.z);
   else player.position.y = world === OUTDOOR ? groundY(player.position.x) : 0;
-  animateHuman(P, moving, dt, run);
+  if (swim) swimAnim(moving); else animateHuman(P, moving, dt, run);
+  if (!sitting) player.rotation.x += ((swim ? SWIM_TILT : 0) - player.rotation.x) * Math.min(1, dt * 8);
+  if (swim && moving) need("energy", -0.1 * dt);
   if (P.pose === "sit") { P.legL.rotation.x = P.legR.rotation.x = -1.5; P.armL.rotation.x = P.armR.rotation.x = -0.35; }
   updateBite(dt);
   if (P.carry) { P.armL.rotation.x = P.armR.rotation.x = -1.25; }
