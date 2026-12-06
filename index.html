@@ -30,7 +30,8 @@
   #near:empty { display: none; }
   #near b { color: var(--cyan); }
   #minimap { position: fixed; top: 12px; right: 12px; width: 133px; height: 180px; border-radius: 14px;
-    border: 2px solid rgba(255, 255, 255, .9); box-shadow: 0 6px 22px rgba(20, 10, 50, .35); }
+    border: 2px solid rgba(255, 255, 255, .9); box-shadow: 0 6px 22px rgba(20, 10, 50, .35); cursor: zoom-in; }
+  #minimap.big { width: calc(min(80vh, 640px) * 133 / 180); height: min(80vh, 640px); cursor: zoom-out; z-index: 50; }
 
   #bottomleft { position: fixed; bottom: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 330px; }
   #log { padding: 10px 14px; font-size: 14px; line-height: 1.4; border-left: 3px solid var(--pink); }
@@ -355,6 +356,7 @@
       <h3>Novità</h3>
       <div class="changes">
         <p><b>1.20.0</b> · Nel mare ci sono <b>delfini</b> che saltano fuori dall'acqua e <b>squali</b> con la pinna dorsale che gira al largo: stai alla larga!</p>
+        <p><b>1.22.0</b> · Cliccando sulla minimappa la ingrandisci; cliccando di nuovo torna com'era.</p>
         <p><b>1.21.0</b> · Puoi guidare le barche: sali a bordo con E, vai al timone (dietro la cabina) e premi E. Poi W/S avanti e indietro, A/D per virare, Shift per andare più veloce; E per lasciare il timone.</p>
         <p><b>1.19.0</b> · Puoi dare un nome a ogni salvataggio: lo scegli quando salvi e lo ritrovi nell'elenco da caricare.</p>
         <p><b>1.18.2</b> · Salvataggi separati: 💾 Salva mostra solo gli slot per salvare, 📂 Carica solo quelli da riprendere.</p>
@@ -411,7 +413,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.21.0",GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.22.0",GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -3961,6 +3963,12 @@ updateWallet();
 
 // ================= MINIMAPPA =================
 const mm = document.getElementById("minimap"), mctx = mm.getContext("2d");
+// clic sulla minimappa: si ingrandisce, un altro clic la riporta com'era
+mm.title = "Clicca per ingrandire";
+mm.addEventListener("click", () => {
+  const big = mm.classList.toggle("big");
+  mm.title = big ? "Clicca per rimpicciolire" : "Clicca per ingrandire";
+});
 const MX0 = -200, MZ0 = -250, MS = 0.36, MW = 370 * MS, MH = 500 * MS;
 mm.width = MW * 2; mm.height = MH * 2;
 const mapX = x => (x - MX0) * MS, mapZ = z => (z - MZ0) * MS;
