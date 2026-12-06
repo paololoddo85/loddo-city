@@ -354,6 +354,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.19.0</b> · Puoi dare un nome a ogni salvataggio: lo scegli quando salvi e lo ritrovi nell'elenco da caricare.</p>
         <p><b>1.18.2</b> · Salvataggi separati: 💾 Salva mostra solo gli slot per salvare, 📂 Carica solo quelli da riprendere.</p>
         <p><b>1.18.1</b> · Non resti più incastrato dentro gli alberi o gli altri oggetti: se succede, il personaggio viene spostato sul punto libero più vicino.</p>
         <p><b>1.18.0</b> · Nuova <b>Stazione di polizia</b> su Collins Ave. Allo sportello ti assumono come <b>Poliziotto</b> ($90 a turno): esci con l'auto di pattuglia e fai il giro di Collins Ave e Ocean Drive, fermando il traffico e inseguendo un borseggiatore.</p>
@@ -408,7 +409,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.18.2", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.19.0",GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -3771,6 +3772,7 @@ function openPanel(pl) {
   document.getElementById("pdesc").textContent = typeof pl.desc === "function" ? pl.desc() : pl.desc;
   const box = document.getElementById("pactions");
   box.innerHTML = "";
+  if (pl.extra) { const x = pl.extra(); if (x) box.appendChild(x); }
   pl.actions().forEach(a => {
     const b = document.createElement("button");
     b.textContent = a.label;
@@ -5933,16 +5935,16 @@ function whereNow() {
   if (currentPlace && currentPlace.id) return { kind: "place", id: currentPlace.id, name: currentPlace.name };
   return { kind: "out", x: player.position.x, z: player.position.z, ry: player.rotation.y, name: "Miami Beach" };
 }
-function saveGame(i) {
+function saveGame(i, name) {
   const st = JSON.parse(JSON.stringify(state));
   // i souvenir nello zaino e nel baule puntano a quelli della lista: li salviamo come indice
   const ref = s => s.sv ? Object.assign({}, s, { sv: state.souvenirs.indexOf(s.sv) }) : s;
   st.bag = state.bag.map(ref); st.chest = state.chest.map(ref);
-  const data = { v: GAME_VERSION, when: Date.now(), state: st, where: whereNow(), shirt: shirtMat.color.getHex(),
+  const data = { v: GAME_VERSION, when: Date.now(), name: name || "", state: st, where: whereNow(), shirt: shirtMat.color.getHex(),
     npcs: npcs.map(n => ({ name: n.name, fr: n.fr, friend: n.friend })),
     visited: Object.keys(DESTS).filter(k => DESTS[k].visited) };
   try { localStorage.setItem(SAVE_KEY(i), JSON.stringify(data)); } catch (e) { log("Non riesco a salvare: il browser non lo permette."); return false; }
-  log(`💾 Partita salvata nello slot ${i}.`);
+  log(`💾 Partita salvata nello slot ${i}${name ? ` (${name})` : ""}.`);
   return true;
 }
 function loadGame(i) {
@@ -5980,19 +5982,43 @@ function loadGame(i) {
   });
 }
 // mode "save": solo slot di salvataggio; mode "load": solo slot da caricare
+let saveNameSlot = 0; // slot per cui si sta scegliendo il nome prima di salvare
+function defaultSaveName() { return `${whereNow().name} · giorno ${state.day}`; }
 function savesMenu(mode) {
   const save = mode === "save";
-  return {
+  const pl = {
     name: save ? "💾 Salva partita" : "📂 Carica partita",
-    desc: () => saveBusy() || (save ? "Scegli lo slot in cui salvare la partita." : "Scegli la partita da riprendere da dove l'avevi lasciata."),
+    desc: () => saveBusy() || (saveNameSlot ? "Dai un nome a questa partita, così la riconosci nell'elenco." : save ? "Scegli lo slot in cui salvare la partita." : "Scegli la partita da riprendere da dove l'avevi lasciata."),
+    // campo per il nome, mostrato solo quando si sta salvando in uno slot
+    extra() {
+      if (!save || !saveNameSlot) return null;
+      const i = saveNameSlot, d = readSlot(i);
+      const wrap = document.createElement("div");
+      const inp = document.createElement("input");
+      inp.id = "saveNameInput"; inp.maxLength = 24; inp.placeholder = "Nome della partita";
+      inp.value = d && d.name ? d.name : defaultSaveName();
+      inp.style.cssText = "width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:8px;border:none;border-radius:12px;font:600 15px Poppins,sans-serif;";
+      const ok = document.createElement("button");
+      ok.textContent = `💾 Salva nello slot ${i}`;
+      ok.onclick = () => { saveGame(i, inp.value.trim().slice(0, 24) || defaultSaveName()); saveNameSlot = 0; saveConfirm = 0; openPanel(pl); };
+      inp.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") ok.click(); });
+      inp.addEventListener("keyup", e => e.stopPropagation());
+      wrap.append(inp, ok);
+      setTimeout(() => { inp.focus(); inp.select(); });
+      return wrap;
+    },
     actions() {
       const busy = saveBusy(), a = [];
+      if (save && saveNameSlot) {
+        a.push({ label: "Annulla", run() { saveNameSlot = 0; } });
+        return a;
+      }
       for (let i = 1; i <= SAVE_SLOTS; i++) {
         const d = readSlot(i);
-        const info = d ? `giorno ${d.state.day}, ${hhmm(d.state.time)}, ${usd(d.state.money)} · ${d.where ? d.where.name : ""} · ${new Date(d.when).toLocaleDateString("it-IT")}` : "vuoto";
+        const info = d ? `${d.name ? d.name + " · " : ""}giorno ${d.state.day}, ${hhmm(d.state.time)}, ${usd(d.state.money)} · ${d.where ? d.where.name : ""} · ${new Date(d.when).toLocaleDateString("it-IT")}` : "vuoto";
         if (save) {
           a.push({ label: saveConfirm === i ? `⚠️ Sicuro? Sovrascrivi lo slot ${i}` : `💾 Salva nello slot ${i} (${info})`, disabled: !!busy,
-            run() { if (d && saveConfirm !== i) { saveConfirm = i; return; } saveConfirm = 0; saveGame(i); } });
+            run() { if (d && saveConfirm !== i) { saveConfirm = i; return; } saveConfirm = 0; saveNameSlot = i; } });
         } else if (d) {
           a.push({ label: `📂 Carica lo slot ${i} (${info})`, disabled: !!busy, run() { loadGame(i); } });
         }
@@ -6001,8 +6027,9 @@ function savesMenu(mode) {
       return a;
     }
   };
+  return pl;
 }
-function openSaves(mode) { if (arcadeOpen || tabletOpen || dialogOpen) return; if (phoneOpen) closePhone(); if (bagOpen) closeBag(); saveConfirm = 0; if (!intro.classList.contains("hidden")) closeRules(); openPanel(savesMenu(mode)); }
+function openSaves(mode) { if (arcadeOpen || tabletOpen || dialogOpen) return; if (phoneOpen) closePhone(); if (bagOpen) closeBag(); saveConfirm = 0; saveNameSlot = 0; if (!intro.classList.contains("hidden")) closeRules(); openPanel(savesMenu(mode)); }
 document.getElementById("saveBtn").onclick = () => openSaves("save");
 document.getElementById("loadBtn").onclick = () => openSaves("load");
 
