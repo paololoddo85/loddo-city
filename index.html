@@ -356,6 +356,7 @@
       <h3>Novità</h3>
       <div class="changes">
         <p><b>1.20.0</b> · Nel mare ci sono <b>delfini</b> che saltano fuori dall'acqua e <b>squali</b> con la pinna dorsale che gira al largo: stai alla larga!</p>
+        <p><b>1.23.0</b> · I banchetti in città vendono davvero: al food truck (gelati, tacos, panino cubano, limonata) e al mercatino puoi ordinare con E. Il cibo arriva nello zaino: premi Z per mangiarlo o berlo.</p>
         <p><b>1.22.0</b> · Cliccando sulla minimappa la ingrandisci; cliccando di nuovo torna com'era.</p>
         <p><b>1.21.0</b> · Puoi guidare le barche: sali a bordo con E, vai al timone (dietro la cabina) e premi E. Poi W/S avanti e indietro, A/D per virare, Shift per andare più veloce; E per lasciare il timone.</p>
         <p><b>1.19.0</b> · Puoi dare un nome a ogni salvataggio: lo scegli quando salvi e lo ritrovi nell'elenco da caricare.</p>
@@ -413,7 +414,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.22.0",GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.23.0",GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -728,6 +729,7 @@ const HOTELS = ["Flamingo", "Ocean Breeze", "Coral Sands", "Palm Royale", "Neon 
 const solids = [];    // rettangoli {x,z,w,d} non attraversabili
 const doorList = [];  // portoni degli edifici: mete dei passanti
 const outdoorSeats = []; // dove ci si può sedere: {x, z, ry, y}
+const cityHotspots = []; // banchetti in città dove si compra davvero: {x, z, r, name, icon, desc, actions}
 const obstacles = []; // cerchi {x,z,r}
 const palmSpots = [];
 function addPalm(x, z, s) { palmSpots.push({ x, z, s: s || rr(0.85, 1.25), ry: rr(0, TAU) }); obstacles.push({ x, z, r: 0.45 }); }
@@ -1508,6 +1510,9 @@ function stall(x, z, ry, awn) {
   const [cx2, cz2] = loc(x, z, ry, rr(-0.6, 0.6), 1.35);
   STANDS.push({ x: cx2, z: cz2, ry: ry + Math.PI, dwell: [6, 12], carry: "spesa",
     say: "Vado al mercatino a comprare la frutta fresca.", at: "Guarda che belle pesche! Ne prendo un chilo." });
+  const [mx2, mz2] = loc(x, z, ry, 0, 1.9);
+  cityHotspots.push({ x: mx2, z: mz2, r: 2.2, name: "Mercatino", icon: "🍎", desc: "Frutta fresca della Florida, appena colta.",
+    actions: () => [{ label: `🎒 Frutta fresca (${usd(5)})`, run: () => buyItem("frutta", 5) }] });
 }
 function market(Z, x0, x1, z0, z1) {
   const ry = Z.toLane * Math.PI / 2, sx = Z.toLane < 0 ? x0 + 1.3 : x1 - 1.3;
@@ -1517,10 +1522,14 @@ function market(Z, x0, x1, z0, z1) {
 }
 
 const FOODS = [
-  { label: "GELATI", body: 0xffc8dd, trim: "#ff4fa3", carry: "gelato", say: "Vado a prendermi un gelato al furgoncino!", at: "Fragola e cioccolato, il mio gusto preferito!" },
-  { label: "TACOS", body: 0xffd23f, trim: "#2a9d8f", say: "Che fame! Vado a mangiare dei tacos.", at: "Due tacos con il guacamole, per favore!" },
-  { label: "CUBANO", body: 0x90e0ef, trim: "#1d3557", say: "Vado a mangiare un panino cubano al food truck.", at: "Il panino cubano più buono di Miami!" },
-  { label: "LIMONATA", body: 0xfff1b8, trim: "#ff7a3d", carry: "bibita", say: "Fa caldo! Vado a bere una limonata fresca.", at: "Una limonata ghiacciata, che sete!" }
+  { label: "GELATI", body: 0xffc8dd, trim: "#ff4fa3", carry: "gelato", say: "Vado a prendermi un gelato al furgoncino!", at: "Fragola e cioccolato, il mio gusto preferito!",
+    dish: { e: "🍦", n: "Cono alla fragola", cost: 4, verb: "Mangia", d: "Gelato alla fragola: fresco e dolce.", use: { hunger: 10, fun: 8, min: 10, text: "Un cono alla fragola: perfetto con questo caldo!" } } },
+  { label: "TACOS", body: 0xffd23f, trim: "#2a9d8f", say: "Che fame! Vado a mangiare dei tacos.", at: "Due tacos con il guacamole, per favore!",
+    dish: { e: "🌮", n: "Due tacos", cost: 8, verb: "Mangia", d: "Con guacamole e coriandolo.", use: { hunger: 40, fun: 4, min: 20, text: "Tacos piccanti e guacamole: buonissimi!" } } },
+  { label: "CUBANO", body: 0x90e0ef, trim: "#1d3557", say: "Vado a mangiare un panino cubano al food truck.", at: "Il panino cubano più buono di Miami!",
+    dish: { e: "🥪", n: "Panino cubano", cost: 9, verb: "Mangia", d: "Maiale, prosciutto e formaggio svizzero.", use: { hunger: 45, min: 25, text: "Un panino cubano enorme. Gnam!" } } },
+  { label: "LIMONATA", body: 0xfff1b8, trim: "#ff7a3d", carry: "bibita", say: "Fa caldo! Vado a bere una limonata fresca.", at: "Una limonata ghiacciata, che sete!",
+    dish: { e: "🍋", n: "Limonata ghiacciata", cost: 3, verb: "Bevi", d: "Spremuta al momento, con tanto ghiaccio.", use: { hunger: 5, energy: 10, min: 5, text: "Ahh, limonata ghiacciata! Che sollievo." } } }
 ];
 let foodIdx = 0;
 function foodTruck(Z, x0, x1, z0, z1) {
@@ -1545,6 +1554,10 @@ function foodTruck(Z, x0, x1, z0, z1) {
     const [cx2, cz2] = loc(x, z, ry, s, 2.1);
     STANDS.push({ x: cx2, z: cz2, ry: ry + Math.PI, dwell: [6, 10], carry: F.carry, say: F.say, at: F.at });
   }
+  // il banco vende davvero: si ordina e il cibo arriva nello zaino
+  const [bx2, bz2] = loc(x, z, ry, 0, 2.6), D = F.dish;
+  cityHotspots.push({ x: bx2, z: bz2, r: 2.2, name: `Food truck ${F.label}`, icon: "🍽", desc: `Al banco: ${D.n} (${usd(D.cost)}). ${D.d}`,
+    actions: () => [{ label: `${D.e} ${D.n} (${usd(D.cost)})`, run: () => orderDish(D.cost, D.e, D.n, D.verb, D.use, D.d) }] });
   // tavolini con l'ombrellone
   const tx = (x0 + x1) / 2 - Z.toLane * 1.5;
   for (let tz = mz + 2; tz < z1 - 2; tz += 5) {
@@ -2197,7 +2210,7 @@ scene.traverse(o => {
 });
 
 // ================= MONDO CORRENTE (esterno o interno di un locale) =================
-const OUTDOOR = { scene, solids, obstacles, bounds: [-195, 330, -246, 246], labels: [], hotspots: [], seats: outdoorSeats };
+const OUTDOOR = { scene, solids, obstacles, bounds: [-195, 330, -246, 246], labels: [], hotspots: cityHotspots, seats: outdoorSeats };
 let world = OUTDOOR, currentPlace = null, snapCam = false;
 
 // Etichette dei luoghi
@@ -3845,6 +3858,8 @@ function openPanel(pl) {
 function closePanel() { panel.classList.add("hidden"); paused = uiBusy(); }
 document.getElementById("closePanel").onclick = closePanel;
 
+  const bh = nearestHotspot();                                             // banchetti in città
+  if (bh) return { text: `Premi <b>E</b>: ${bh.icon} ${bh.name}`, run: () => openPanel(bh) };
 // ================= DIALOGHI =================
 const dlg = document.getElementById("dialog");
 let talking = null;
