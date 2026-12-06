@@ -355,8 +355,10 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
-        <p><b>1.20.0</b> · Nel mare ci sono <b>delfini</b> che saltano fuori dall'acqua e <b>squali</b> con la pinna dorsale che gira al largo: stai alla larga!</p>
+        <p><b>1.26.0</b> · Nel mare c'è uno <b>squalo gigante</b>, più grande di tutti gli altri. Sul timone della barca, con E ti sposti a prua e da lì puoi tuffarti in mare con E.</p>
+        <p><b>1.25.0</b> · Nel <b>campetto da basket</b> puoi giocare: entra in campo con E, ricevi la palla dai compagni e premi E per tirare a canestro. Il punteggio compare in basso.</p>
         <p><b>1.24.0</b> · Stazione di polizia: il turno da poliziotto ha quattro tappe da fare davvero (fermare un'auto su Collins Ave, multare un'auto in sosta su Ocean Drive, inseguire e fermare un borseggiatore sul lungomare, consegnare il rapporto allo sportello). Sulla minimappa vedi i punti da raggiungere, numerati e in ordine.</p>
+        <p><b>1.20.0</b> · Nel mare ci sono <b>delfini</b> che saltano fuori dall'acqua e <b>squali</b> con la pinna dorsale che gira al largo: stai alla larga!</p>
         <p><b>1.23.0</b> · I banchetti in città vendono davvero: al food truck (gelati, tacos, panino cubano, limonata) e al mercatino puoi ordinare con E. Il cibo arriva nello zaino: premi Z per mangiarlo o berlo.</p>
         <p><b>1.22.0</b> · Cliccando sulla minimappa la ingrandisci; cliccando di nuovo torna com'era.</p>
         <p><b>1.21.0</b> · Puoi guidare le barche: sali a bordo con E, vai al timone (dietro la cabina) e premi E. Poi W/S avanti e indietro, A/D per virare, Shift per andare più veloce; E per lasciare il timone.</p>
@@ -415,7 +417,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.24.0",GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.26.0",GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1176,14 +1178,16 @@ const marine = [];
     return { g, p, dy: 0.05, kind: "dolphin" };
   };
   // squalo: corpo grigio, pancia bianca, pinna dorsale alta, pinne laterali e coda
-  const makeShark = () => {
+  // k = dimensione: lo squalo grande è k volte quelli normali (pinna dorsale sempre sopra l'acqua)
+  const makeShark = (k = 1) => {
     const g = new THREE.Group(), p = new THREE.Group(); g.add(p);
     add(geoBody, SHARK_BODY, 0, 0, 0, p).scale.set(0.5, 0.45, 2.3);
     add(geoBody, SHARK_BELLY, 0, -0.15, 0, p).scale.set(0.42, 0.2, 2.1);
     add(new THREE.ConeGeometry(0.28, 1.0, 4), SHARK_BODY, 0, 0.6, -0.3, p);
     add(B(0.08, 0.8, 0.6), SHARK_BODY, 0, 0.35, -2.4, p).rotation.x = -0.35;
     for (const s of [-1, 1]) add(B(0.9, 0.05, 0.45), SHARK_BODY, s * 0.6, -0.15, 0.5, p).rotation.z = -0.35 * s;
-    return { g, p, dy: -0.25, kind: "shark" };
+    p.scale.setScalar(k);
+    return { g, p, dy: -0.25 * k, kind: "shark" };
   };
   // ogni animale gira attorno al centro (cx, cz) a raggio R, con velocità angolare w e fase ph
   const swim = (c, cx, cz, R, w, ph, jump) => {
@@ -1199,6 +1203,8 @@ const marine = [];
   for (const [cx, cz] of [[300, -200], [330, 0], [280, 170], [320, 230]]) {
     swim(makeShark(), cx, cz, rr(30, 42), rr(0.06, 0.09), rr(0, TAU), false);
   }
+  // lo squalo gigante: circa 2,4 volte quelli normali, gira largo e lento
+  swim(makeShark(2.4), 340, -110, 52, 0.05, rr(0, TAU), false);
 }
 // posizione e orientamento di ogni animale (seguono le onde, come le barche)
 function updateMarine(t) {
@@ -1645,6 +1651,7 @@ const courtCv = makeCanvas(128, 240, g => {
   g.beginPath(); g.arc(64, 14, 50, 0, Math.PI); g.stroke(); g.beginPath(); g.arc(64, 226, 50, Math.PI, TAU); g.stroke();
   g.strokeRect(40, 4, 48, 42); g.strokeRect(40, 194, 48, 42);
 });
+const COURTS = [];   // campetti da basket: C.me dice se il giocatore è in partita
 function court(Z, x0, x1, z0, z1) {
   const cx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   floorRect(cx - 7.5, cx + 7.5, mz - 14, mz + 14, new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(courtCv), roughness: 0.8 }), 0.05);
@@ -1664,9 +1671,34 @@ function court(Z, x0, x1, z0, z1) {
     return { H, tx: H.g.position.x, tz: H.g.position.z, t: 0 };
   });
   const ball = add(new THREE.SphereGeometry(0.2, 10, 8), 0xe8702a, cx, 0.3, mz);
+  // il giocatore è l'indice 3: entra in campo con E, riceve la palla e tira con E
+  const C = { cx, mz, me: false, pts: 0 };
+  COURTS.push(C);
+  const holderObj = i => i === 3 ? player : players[i].H.g;
+  const who = i => holderObj(i).position;
+  const inside = () => Math.abs(player.position.x - cx) < 8.5 && Math.abs(player.position.z - mz) < 15.5;
   let holder = 0, fly = null, next = 2;
+  const passTo = (j, from) => { const q = who(j); fly = { a: [from.x, 1.2, from.z], b: [q.x, 1.1, q.z], h: 0.8, t: 0, dur: 0.7, to: j }; };
+  C.inside = inside;
+  C.holding = () => C.me && holder === 3 && !fly;
+  C.join = () => { C.me = true; log("Sei in campo! Quando hai la palla premi E per tirare a canestro."); };
+  C.leave = () => {
+    if (!C.me) return;
+    C.me = false;
+    if (holder === 3 && !fly) passTo(0, ball.position);
+    log(C.pts ? `Sei uscito dal campo con ${C.pts} punti.` : "Sei uscito dal campo.");
+  };
+  C.shoot = () => {
+    if (!C.holding()) return;
+    const r = rims[player.position.z < mz ? 0 : 1];
+    const d = Math.hypot(player.position.x - r[0], player.position.z - r[2]);
+    const made = rnd() < Math.min(0.85, Math.max(0.12, 1 - (d - 2) * 0.06));
+    fly = { a: [ball.position.x, 1.8, ball.position.z], b: r, h: 2.2, t: 0, dur: 1.1, to: null, user: true, made };
+  };
   outdoorTicks.push((t, dt) => {
     if (Math.abs(player.position.x - cx) > 150 || Math.abs(player.position.z - mz) > 150) return;
+    if (C.me && !inside()) C.leave();          // se ti allontani dal campo, esci dalla partita
+    if (!C.me && holder === 3 && !fly) holder = 0;
     players.forEach(p => {
       const g = p.H.g;
       p.t -= dt;
@@ -1681,19 +1713,28 @@ function court(Z, x0, x1, z0, z1) {
       ball.position.set(fly.a[0] + (fly.b[0] - fly.a[0]) * k, fly.a[1] + (fly.b[1] - fly.a[1]) * k + 4 * fly.h * k * (1 - k), fly.a[2] + (fly.b[2] - fly.a[2]) * k);
       if (k >= 1) {
         if (fly.to === null) { // canestro (o quasi): la palla torna a chi è più vicino
-          let j = 0, bd = Infinity; players.forEach((p, i) => { const d = Math.hypot(p.H.g.position.x - fly.b[0], p.H.g.position.z - fly.b[2]); if (d < bd) { bd = d; j = i; } });
-          const q = players[j].H.g.position;
+          if (fly.user) {
+            if (fly.made) { C.pts += 2; log(`Canestro! Hai segnato: ${C.pts} punti.`); }
+            else log("Tiro sbagliato!");
+          }
+          let j = 0, bd = Infinity;
+          for (let i = 0; i < (C.me ? 4 : 3); i++) { const q = who(i); const d = Math.hypot(q.x - fly.b[0], q.z - fly.b[2]); if (d < bd) { bd = d; j = i; } }
+          const q = who(j);
           fly = { a: fly.b, b: [q.x, 1.1, q.z], h: 0.4, t: 0, dur: 0.8, to: j };
         } else { holder = fly.to; fly = null; next = rr(1.5, 3.5); }
       }
       return;
     }
-    const g = players[holder].H.g;
+    const g = holderObj(holder);
     ball.position.set(g.position.x + Math.sin(g.rotation.y) * 0.5, 0.2 + Math.abs(Math.sin(t * 7)) * 0.8, g.position.z + Math.cos(g.rotation.y) * 0.5);
+    if (holder === 3) return;                  // la palla resta in mano al giocatore finché non tira
     next -= dt;
     if (next <= 0) {
       if (rnd() < 0.45) { const r = rims[g.position.z < mz ? 0 : 1]; fly = { a: [ball.position.x, 1.8, ball.position.z], b: r, h: 2.2, t: 0, dur: 1.1, to: null }; }
-      else { const j = (holder + 1 + Math.floor(rnd() * 2)) % 3, q = players[j].H.g.position; fly = { a: [ball.position.x, 1.2, ball.position.z], b: [q.x, 1.1, q.z], h: 0.8, t: 0, dur: 0.7, to: j }; }
+      else {
+        const cand = []; for (let i = 0; i < (C.me ? 4 : 3); i++) if (i !== holder) cand.push(i);
+        passTo(cand[Math.floor(rnd() * cand.length)], ball.position);
+      }
     }
   });
   const sx = Z.toLane < 0 ? cx - 8.3 : cx + 8.3;
@@ -3816,8 +3857,16 @@ function currentAction() {
   }
   if (nearHelm()) return { text: "Premi <b>E</b> per metterti al timone", run: () => takeHelm(player.onBoat) };
   if (player.onBoat) return { text: "Premi <b>E</b> per tuffarti in mare", run: jumpOff };
+  const court = COURTS.find(c => c.inside());
+  if (court) {
+    if (!court.me) return { text: "Premi <b>E</b> per entrare in campo a basket", run: court.join };
+    if (court.holding()) return { text: `Hai la palla: premi <b>E</b> per tirare · punti ${court.pts}`, run: court.shoot };
+    return { text: `Premi <b>E</b> per uscire dal campo · punti ${court.pts}`, run: court.leave };
+  }
   const yb = nearestYacht();
   if (yb) return { text: "Premi <b>E</b> per salire sulla barca", run: () => boardYacht(yb) };
+  const bh = nearestHotspot();                                             // banchetti in città
+  if (bh) return { text: `Premi <b>E</b>: ${bh.icon} ${bh.name}`, run: () => openPanel(bh) };
   const n = nearestNPC();
   if (n) return { text: `Premi <b>E</b> per parlare con ${n.name}`, run: () => openDialog(n) };
   const pp = nearestPed();
@@ -3859,8 +3908,6 @@ function openPanel(pl) {
 function closePanel() { panel.classList.add("hidden"); paused = uiBusy(); }
 document.getElementById("closePanel").onclick = closePanel;
 
-  const bh = nearestHotspot();                                             // banchetti in città
-  if (bh) return { text: `Premi <b>E</b>: ${bh.icon} ${bh.name}`, run: () => openPanel(bh) };
 // ================= DIALOGHI =================
 const dlg = document.getElementById("dialog");
 let talking = null;
@@ -4551,8 +4598,12 @@ function releaseHelm() {            // lascia il timone: la barca va avanti per 
   document.getElementById("speedo").classList.add("hidden");
 }
 function leaveHelm() {
+  const b = sailing;
   releaseHelm();
-  log("Lasci il timone: la barca rallenta fino a fermarsi.");
+  // ti sposti a prua, lontano dal timone: così E ora ti fa tuffare in mare invece di riprendere il timone
+  const w = worldOf(b, 3, 0);
+  player.position.x = w.x; player.position.z = w.z;
+  log("Lasci il timone: la barca rallenta fino a fermarsi. Premi E per tuffarti in mare.");
 }
 function steerBoat(b, dt) {
   const up = (keys.KeyW || keys.ArrowUp) ? 1 : 0, down = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
