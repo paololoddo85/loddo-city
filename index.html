@@ -354,6 +354,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.18.1</b> · Non resti più incastrato dentro gli alberi o gli altri oggetti: se succede, il personaggio viene spostato sul punto libero più vicino.</p>
         <p><b>1.18.0</b> · Nuova <b>Stazione di polizia</b> su Collins Ave. Allo sportello ti assumono come <b>Poliziotto</b> ($90 a turno): esci con l'auto di pattuglia e fai il giro di Collins Ave e Ocean Drive, fermando il traffico e inseguendo un borseggiatore.</p>
         <p><b>1.17.1</b> · Quando saluti un passante, la sua frase esce in un fumetto sopra la testa, oltre che nel riquadro in basso.</p>
         <p><b>1.17.0</b> · Nuoto: oltre la spiaggia puoi nuotare nel mare (più lento, consuma energia). Le barche sono raggiungibili: nuota fino a una e premi <kbd>E</kbd> per salire a bordo; <kbd>E</kbd> di nuovo per tuffarti.</p>
@@ -406,7 +407,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.18.0", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.18.1", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -3648,6 +3649,17 @@ function blocked(x, z, r = 0.45) {
   return false;
 }
 
+// cerca il punto libero più vicino e ci sposta il personaggio (usato se è rimasto incastrato)
+function unstick() {
+  const px = player.position.x, pz = player.position.z;
+  for (let d = 0.15; d <= 2.4; d += 0.15)
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * TAU;
+      const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
+      if (!blocked(x, z)) { player.position.x = x; player.position.z = z; return; }
+    }
+}
+
 // ================= TASTIERA =================
 const keys = {};
 addEventListener("keydown", e => {
@@ -4397,6 +4409,8 @@ function update(dt) {
   if (player.onBoat && (world !== OUTDOOR || Math.hypot(player.position.x - player.onBoat.g.position.x, player.position.z - player.onBoat.g.position.z) > 9)) player.onBoat = null;
   const x0 = player.position.x, z0 = player.position.z;
   const swim = swimNow();
+  // se per qualsiasi motivo sei finito dentro un ostacolo (albero, palo, cassonetto...), ti riportiamo fuori
+  if (!paused && !sitting && !driving && !player.onBoat && blocked(player.position.x, player.position.z)) unstick();
   if (!paused && !sitting && !driving) {
     const up = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
     const down = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
