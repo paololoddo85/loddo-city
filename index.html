@@ -351,6 +351,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.14.0</b> · Ordinare vuol dire ricevere: cocktail, cene, pizze, snack, bibite e gelati arrivano nello zaino e si consumano con Z. Se lo zaino è pieno non paghi.</p>
         <p><b>1.13.0</b> · Nuova destinazione: Grugliasco, raggiungibile in aereo dall'aeroporto (100$, 9 ore). Le strade, i palazzi e i parchi sono quelli veri, presi da OpenStreetMap.</p>
         <p><b>1.12.0</b> · Canile Miami: nei box puoi adottare un cane (30$, serve una casa). Il cane ti segue per la città e con E lo coccoli. Palazzi proporzionati alle persone: le porte sono più alte del personaggio.</p>
         <p><b>1.11.0</b> · Le novità si aprono solo con il bottone 🆕 Novità, nella schermata iniziale.</p>
@@ -396,7 +397,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.13.0", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.14.0", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -484,6 +485,16 @@ function act(o) {
   for (const k of ["hunger", "energy", "hygiene", "fun"]) if (o[k]) need(k, o[k]);
   if (o.min) passTime(o.min);
   if (o.text) log(o.text);
+  return true;
+}
+// ordinare vuol dire ricevere: il piatto o la bevanda arriva nello zaino e lo mangi/bevi con Z.
+// Se lo zaino è pieno non si paga nulla.
+function orderDish(cost, e, n, verb, use, d) {
+  const s = { id: "piatto", n: 1, dish: { e, n, d: d || "Appena ordinato.", stack: 1, verb, use } };
+  if (!bagRoom(s)) { log(FULL); return false; }
+  if (!spend(cost)) return false;
+  bagAdd(s);
+  log(`Ordinato: ${e} ${n}. È nello zaino: premi Z per ${verb.toLowerCase()}.`);
   return true;
 }
 
@@ -2415,9 +2426,9 @@ const INTERIORS = {
     spot(I, { name: "Bancone", icon: "🍕", x: 4, z: -3.2,
       desc: "«Ciao! Cosa ti preparo?» Le pizze escono calde dal forno a legna.",
       actions: () => [
-        { label: "Mangia una pizza ($10)", run: () => act({ cost: 10, hunger: 50, fun: 5, min: 40, text: "Pizza buonissima, croccante al punto giusto!" }) },
+        { label: "Mangia una pizza ($10)", run: () => orderDish(10, "🍕", "Pizza al forno", "Mangia", { hunger: 50, fun: 5, min: 40, text: "Pizza buonissima, croccante al punto giusto!" }, "Calda, dal forno a legna.") },
         { label: "🎒 Pizza da asporto ($12)", run: () => buyItem("pizza", 12) },
-        { label: "Tiramisù ($5)", run: () => act({ cost: 5, hunger: 15, fun: 5, min: 15, text: "Il tiramisù della nonna. Spettacolare!" }) },
+        { label: "Tiramisù ($5)", run: () => orderDish(5, "🍮", "Tiramisù", "Mangia", { hunger: 15, fun: 5, min: 15, text: "Il tiramisù della nonna. Spettacolare!" }, "Fatto in casa dalla nonna.") },
         shiftAction("Pizzaiolo")
       ] });
     spot(I, { name: "Forno a legna", icon: "🔥", x: -4.2, z: -2.4,
@@ -2501,15 +2512,15 @@ const INTERIORS = {
     spot(I, { name: "Maître", icon: "🍷", x: -3, z: 6.4,
       desc: "«Buonasera, un tavolo vicino alla finestra?»",
       actions: () => [
-        { label: "Cena raffinata ($30)", run: () => act({ cost: 30, hunger: 75, fun: 20, min: 90, text: "Aragosta e vista oceano: cena speciale!" }) },
-        { label: "Dessert al cioccolato ($12)", run: () => act({ cost: 12, hunger: 20, fun: 10, min: 20, text: "Un fondente caldo che si scioglie in bocca." }) },
+        { label: "Cena raffinata ($30)", run: () => orderDish(30, "🦞", "Cena raffinata", "Mangia", { hunger: 75, fun: 20, min: 90, text: "Aragosta e vista oceano: cena speciale!" }, "Aragosta con vista oceano.") },
+        { label: "Dessert al cioccolato ($12)", run: () => orderDish(12, "🍫", "Dessert al cioccolato", "Mangia", { hunger: 20, fun: 10, min: 20, text: "Un fondente caldo che si scioglie in bocca." }, "Fondente caldo.") },
         shiftAction("Cameriere")
       ] });
     spot(I, { name: "Bar", icon: "🍸", x: 6.3, z: -2.5,
       desc: "Il barman agita lo shaker dietro il bancone dorato.",
       actions: () => [
-        { label: "Cocktail analcolico ($8)", run: () => act({ cost: 8, hunger: 5, fun: 12, min: 20, text: "Un Virgin Mojito freschissimo!" }) },
-        { label: "Acqua frizzante ($3)", run: () => act({ cost: 3, hunger: 3, energy: 3, min: 5, text: "Bollicine fresche, ci voleva." }) }
+        { label: "Cocktail analcolico ($8)", run: () => orderDish(8, "🍹", "Cocktail analcolico", "Bevi", { hunger: 5, fun: 12, min: 20, text: "Un Virgin Mojito freschissimo!" }, "Virgin Mojito fatto al momento.") },
+        { label: "Acqua frizzante ($3)", run: () => orderDish(3, "💧", "Acqua frizzante", "Bevi", { hunger: 3, energy: 3, min: 5, text: "Bollicine fresche, ci voleva." }, "Gasata e fresca.") }
       ] });
     spot(I, { name: "Pianoforte", icon: "🎹", x: -7, z: -3.6,
       desc: "Un pianoforte a coda nero lucido.",
@@ -2585,7 +2596,7 @@ const INTERIORS = {
       desc: "Ogni spesa riempie il frigo di casa: poi puoi mangiare in cucina.",
       actions: () => [
         { label: "Spesa completa: 3 pasti ($15)", run: () => { if (act({ cost: 15, min: 20 })) { state.food += 3; log(`Carrello pieno! Ora hai ${state.food} pasti in frigo.`); } } },
-        { label: "Snack veloce ($4)", run: () => act({ cost: 4, hunger: 15, min: 5, text: "Patatine al volo. Crunch!" }) },
+        { label: "Snack veloce ($4)", run: () => orderDish(4, "🍟", "Snack veloce", "Mangia", { hunger: 15, min: 5, text: "Patatine al volo. Crunch!" }, "Patatine appena prese dallo scaffale.") },
         { label: "🎒 Patatine da portare via ($4)", run: () => buyItem("snack", 4) },
         shiftAction("Commesso")
       ] });
@@ -2594,7 +2605,7 @@ const INTERIORS = {
       actions: () => [{ label: "🎒 Frutta fresca ($5)", run: () => buyItem("frutta", 5) }] });
     spot(I, { name: "Frigo bibite", icon: "🧃", x: -1, z: -7.6,
       desc: "Bibite ghiacciate per il caldo di Miami.",
-      actions: () => [{ label: "Bibita fresca ($3)", run: () => act({ cost: 3, hunger: 5, energy: 8, min: 5, text: "Ahh, freschissima!" }) },
+      actions: () => [{ label: "Bibita fresca ($3)", run: () => orderDish(3, "🧃", "Bibita fresca", "Bevi", { hunger: 5, energy: 8, min: 5, text: "Ahh, freschissima!" }, "Ghiacciata.") },
         { label: "🎒 Bibita da portare via ($3)", run: () => buyItem("bibita", 3) },
         { label: "🎒 Bottiglia d'acqua ($2)", run: () => buyItem("acqua", 2) }] });
     return I;
@@ -2768,7 +2779,7 @@ const INTERIORS = {
       actions: () => shirts.map(([n, c]) => ({ label: shirtMat.color.getHex() === c ? `${n} (la indossi)` : `${n} ($25)`, disabled: shirtMat.color.getHex() === c,
         run: () => { if (spend(25)) { shirtMat.color.setHex(c); log(`Ti sta benissimo la ${n.toLowerCase()}!`); } } })) });
     spot(I, { name: "Gelateria", icon: "🍦", x: -10.8, z: 2, desc: "Gusti: vaniglia, fragola, cioccolato e menta.",
-      actions: () => ["vaniglia", "fragola", "cioccolato", "menta"].map(f => ({ label: `Cono ${f} ($4)`, run: () => act({ cost: 4, hunger: 10, fun: 8, min: 10, text: `Un cono alla ${f}: perfetto con questo caldo!` }) })) });
+      actions: () => ["vaniglia", "fragola", "cioccolato", "menta"].map(f => ({ label: `Cono ${f} ($4)`, run: () => orderDish(4, "🍦", `Cono ${f}`, "Mangia", { hunger: 10, fun: 8, min: 10, text: `Un cono alla ${f}: perfetto con questo caldo!` }, `Gelato alla ${f}.`) })) });
     spot(I, { name: "Fontana", icon: "⛲", x: 0, z: 4.2, desc: "Dicono che chi lancia una moneta torni sempre a Miami.",
       actions: () => [{ label: "Lancia una moneta ($1)", run: () => act({ cost: 1, fun: 4, min: 2, text: "Plin! Hai espresso un desiderio." }) }] });
     spot(I, { name: "Pesca-peluche", icon: "🧸", x: 11.9, z: 1.5, desc: "Riuscirai a prendere un peluche?",
@@ -5004,7 +5015,7 @@ const ITEMS = {
   peluche: { e: "🦩", n: "Peluche fenicottero", d: "Vinto alla pesca dei peluche!", stack: 5, gift: 3, verb: "Abbraccia", keep: true, use: { fun: 4, min: 5, text: "Morbidissimo!" } },
   cuffie: { e: "🎧", n: "Cuffie wireless", d: "Ascolta musica dove vuoi.", stack: 1, verb: "Ascolta", keep: true, use: { fun: 12, min: 30, text: "Musica a tutto volume!" } }
 };
-const itemInfo = s => s.sv ? { e: s.sv.e, n: s.sv.n, d: "Souvenir da " + s.sv.from + ". Regalalo a un amico!", stack: 1, gift: 3 } : ITEMS[s.id];
+const itemInfo = s => s.dish ? s.dish : s.sv ? { e: s.sv.e, n: s.sv.n, d: "Souvenir da " + s.sv.from + ". Regalalo a un amico!", stack: 1, gift: 3 } : ITEMS[s.id];
 // un contenitore (zaino o baule) è una lista con un massimo di posti
 function roomFor(list, max, s) { return list.length < max || (!s.sv && list.some(o => o.id === s.id && o.n < itemInfo(s).stack)); }
 function putIn(list, max, s) {
@@ -5243,7 +5254,7 @@ function hotel(I, x, z, ry, name, color) {
 }
 function food(I, x, z, name, icon, menu) {
   spot(I, { name, icon, x, z, desc: "Cucina tipica del posto.", actions: () => menu.map(([n, p, h, f]) => ({ label: `${n} (${usd(p)})`,
-    run: () => act({ cost: p, hunger: h, fun: f || 8, min: 25, text: `${n}: buonissimo!` }) })) });
+    run: () => orderDish(p, icon, n, /tè|tea|shake|acqua/i.test(n) ? "Bevi" : "Mangia", { hunger: h, fun: f || 8, min: 25, text: `${n}: buonissimo!` }, "Cucina tipica del posto.") })) });
 }
 function umbrellaPine(I, x, z, s) {
   deco(I, new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 6 * s, 8), 0x7a5a3a, x, 3 * s, z);
