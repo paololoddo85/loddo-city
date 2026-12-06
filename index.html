@@ -355,6 +355,7 @@
       <h3>Novità</h3>
       <div class="changes">
         <p><b>1.18.0</b> · Nuova <b>Stazione di polizia</b> su Collins Ave. Allo sportello ti assumono come <b>Poliziotto</b> ($90 a turno): esci con l'auto di pattuglia e fai il giro di Collins Ave e Ocean Drive, fermando il traffico e inseguendo un borseggiatore.</p>
+        <p><b>1.17.1</b> · Quando saluti un passante, la sua frase esce in un fumetto sopra la testa, oltre che nel riquadro in basso.</p>
         <p><b>1.17.0</b> · Nuoto: oltre la spiaggia puoi nuotare nel mare (più lento, consuma energia). Le barche sono raggiungibili: nuota fino a una e premi <kbd>E</kbd> per salire a bordo; <kbd>E</kbd> di nuovo per tuffarti.</p>
         <p><b>1.16.0</b> · Nuovo lavoro: il <b>Bagnino</b> ($70 a turno). Lo trovi al Job Center e fai il turno in spiaggia, premendo E vicino a una torretta: prendi il salvagente e lo porti al bagnante in difficoltà.</p>
         <p><b>1.15.0</b> · Canile Miami: quando adotti un cane puoi dargli il nome che vuoi (max 12 caratteri). Grugliasco più leggibile: la mappa mostra solo il centro del paese, con l'Autonoleggio dove puoi salire su un'auto parcheggiata e guidarla per la città.</p>
@@ -2062,13 +2063,65 @@ function nearestPed() {
 function greetPed(p) {
   p.chat = 4;
   const txt = p.state === "stay" ? (p.goal && (p.goal.at || p.goal.say)) : p.goal && p.goal.say;
-  log(`${p.name}: «${pick(HI)} ${txt || "Che bella giornata a Miami Beach!"}»`);
+  const line = `${pick(HI)} ${txt || "Che bella giornata a Miami Beach!"}`;
+  log(`${p.name}: «${line}»`);
+  sayBubble(p, line);
+}
+// fumetto con la frase sopra la testa del passante (segue il passante per 4 secondi)
+function sayBubble(p, text) {
+  const F = 34, FONT = `bold ${F}px 'Segoe UI', Arial, sans-serif`, MAXW = 440, PAD = 26, R = 26, TAIL = 22, LH = F * 1.3;
+  const probe = document.createElement("canvas").getContext("2d");
+  probe.font = FONT;
+  const lines = []; let cur = "";
+  for (const w of text.split(" ")) {
+    const t = cur ? cur + " " + w : w;
+    if (probe.measureText(t).width > MAXW && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  const L = lines.slice(0, 4);
+  const bw = Math.max(...L.map(l => probe.measureText(l).width)) + PAD * 2;
+  const bh = L.length * LH + PAD * 2;
+  const cv = document.createElement("canvas");
+  cv.width = Math.ceil(bw) + 8; cv.height = Math.ceil(bh + TAIL) + 8;
+  const g = cv.getContext("2d");
+  const x = 4, y = 4, w = bw, h = bh, cx = x + w / 2;
+  g.beginPath();
+  g.moveTo(x + R, y);
+  g.arcTo(x + w, y, x + w, y + h, R);
+  g.arcTo(x + w, y + h, x, y + h, R);
+  g.lineTo(cx + 16, y + h); g.lineTo(cx, y + h + TAIL); g.lineTo(cx - 16, y + h);
+  g.arcTo(x, y + h, x, y, R);
+  g.arcTo(x, y, x + w, y, R);
+  g.closePath();
+  g.fillStyle = "#fff"; g.fill();
+  g.strokeStyle = "#222"; g.lineWidth = 5; g.stroke();
+  g.font = FONT; g.fillStyle = "#1a1a1a"; g.textAlign = "center"; g.textBaseline = "middle";
+  L.forEach((l, i) => g.fillText(l, cx, y + PAD + LH * (i + 0.5)));
+
+  if (!p.bubble) {
+    p.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+    p.bubble.renderOrder = 10;
+    scene.add(p.bubble);
+  }
+  const b = p.bubble, m = b.material;
+  if (m.map) m.map.dispose();
+  m.map = new THREE.CanvasTexture(cv); m.needsUpdate = true;
+  const k = 0.0085;
+  b.scale.set(cv.width * k, cv.height * k, 1);
+  b.userData.hgt = cv.height * k;
+  b.visible = true;
+  b.position.set(p.g.position.x, p.g.position.y + 2.2 * (p.g.scale.y || 1) + b.userData.hgt / 2, p.g.position.z);
 }
 function updatePeds(dt) {
   const px = player.position.x, pz = player.position.z;
   for (const p of peds) {
     pedTick(p, dt);
     p.g.visible = !p.hidden && Math.abs(p.g.position.x - px) < 130 && Math.abs(p.g.position.z - pz) < 130;
+    if (p.bubble) {
+      const b = p.bubble;
+      b.visible = p.chat > 0 && p.g.visible;
+      if (b.visible) b.position.set(p.g.position.x, p.g.position.y + 2.2 * (p.g.scale.y || 1) + b.userData.hgt / 2, p.g.position.z);
+    }
     if (p.dog) dogTick(p, dt);
   }
 }
