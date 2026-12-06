@@ -351,6 +351,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.15.0</b> · Canile Miami: quando adotti un cane puoi dargli il nome che vuoi (max 12 caratteri).</p>
         <p><b>1.14.1</b> · Minimappa: ogni luogo ha la sua icona in un cerchietto, anche Sakura Sushi e il Canile Miami.</p>
         <p><b>1.14.0</b> · Ordinare vuol dire ricevere: cocktail, cene, pizze, snack, bibite e gelati arrivano nello zaino e si consumano con Z. Se lo zaino è pieno non paghi.</p>
         <p><b>1.13.0</b> · Nuova destinazione: Grugliasco, raggiungibile in aereo dall'aeroporto (100$, 9 ore). Le strade, i palazzi e i parchi sono quelli veri, presi da OpenStreetMap.</p>
@@ -398,7 +399,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.14.1", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.15.0", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -2867,10 +2868,20 @@ const SHELTER_DOGS = [
   { name: "Briciola", col: 0xb5651d, info: "Piccolo e vivacissimo: scodinzola sempre." }
 ];
 const ADOPT_FEE = 30;
-const isAdopted = name => !!state.pet && state.pet.name === name;
+// il box resta identificato dal nome originale del cane; il nome con cui lo chiami lo scegli tu
+const isAdopted = box => !!state.pet && (state.pet.box || state.pet.name) === box;
+const DOG_NAME_MAX = 12;
+function askDogName(dog) {
+  const typed = window.prompt(`Come vuoi chiamare il cane? (max ${DOG_NAME_MAX} caratteri; lascia il nome proposto se ti piace)`, dog.name);
+  if (typed === null) return null; // annullato: non adotti nessuno
+  const clean = typed.replace(/[^\p{L}\p{N} '-]/gu, "").trim().slice(0, DOG_NAME_MAX);
+  return clean || dog.name;
+}
 function adoptDog(dog) {
+  const name = askDogName(dog);
+  if (!name) return;
   if (!act({ cost: ADOPT_FEE, min: 30 })) return;
-  state.pet = { name: dog.name, col: dog.col };
+  state.pet = { name, box: dog.name, col: dog.col };
   syncPet();
   log(`🐕 ${dog.name} è tuo! Ti seguirà per la città: premi E per coccolarlo.`);
 }
