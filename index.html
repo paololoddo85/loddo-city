@@ -324,6 +324,7 @@
     <h3>Lavoro</h3>
     <p>Scegli al Job Center: <b>Commesso</b> ($50, Supermercato), <b>Pizzaiolo</b> ($65, Da Costa), <b>Cameriere</b> ($80, L'Elite9)
       o <b>Bagnino</b> ($70, in spiaggia: premi E vicino a una torretta).
+      Alla <b>Stazione di polizia</b> (Collins Ave) ti fanno <b>poliziotto</b> ($90): esci con l'auto di pattuglia e fai il giro di Collins Ave e Ocean Drive.
       Un turno al giorno, dalle 7 alle 22, se hai energia. Durante il turno segui la <b>freccia gialla</b> e premi E:
       hai 150 secondi, e se sei veloce ricevi la mancia.</p>
 
@@ -353,6 +354,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.18.0</b> · Nuova <b>Stazione di polizia</b> su Collins Ave. Allo sportello ti assumono come <b>Poliziotto</b> ($90 a turno): esci con l'auto di pattuglia e fai il giro di Collins Ave e Ocean Drive, fermando il traffico e inseguendo un borseggiatore.</p>
         <p><b>1.17.0</b> · Nuoto: oltre la spiaggia puoi nuotare nel mare (più lento, consuma energia). Le barche sono raggiungibili: nuota fino a una e premi <kbd>E</kbd> per salire a bordo; <kbd>E</kbd> di nuovo per tuffarti.</p>
         <p><b>1.16.0</b> · Nuovo lavoro: il <b>Bagnino</b> ($70 a turno). Lo trovi al Job Center e fai il turno in spiaggia, premendo E vicino a una torretta: prendi il salvagente e lo porti al bagnante in difficoltà.</p>
         <p><b>1.15.0</b> · Canile Miami: quando adotti un cane puoi dargli il nome che vuoi (max 12 caratteri). Grugliasco più leggibile: la mappa mostra solo il centro del paese, con l'Autonoleggio dove puoi salire su un'auto parcheggiata e guidarla per la città.</p>
@@ -403,7 +405,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.17.0", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.18.0", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -748,7 +750,9 @@ const places = [
   { id: "aeroporto", name: "Aeroporto", kind: "airport", strip: "washW", z: -135, lw: 64, ld: 26, h: 11, neon: 0x22e1ff,
     sign: "Loddo Intl Airport" },
   { id: "canile", name: "Canile Miami", kind: "shop", strip: "washE", z: -58, lw: 22, ld: 16, h: 8,
-    wall: 0xd7f2d0, trim: 0xffffff, glass: 0x4a7fa6, awn: 0x2a9d8f, neon: 0x7cff6b, sign: "Canile Miami" }
+    wall: 0xd7f2d0, trim: 0xffffff, glass: 0x4a7fa6, awn: 0x2a9d8f, neon: 0x7cff6b, sign: "Canile Miami" },
+  { id: "polizia", name: "Stazione di polizia", kind: "shop", strip: "collinsE", z: -60, lw: 22, ld: 16, h: 9,
+    wall: 0xdfe7f3, trim: 0xffffff, glass: 0x2f6f8f, awn: 0x1d3557, neon: 0x3a86ff, sign: "Polizia" }
 ];
 
 // Proporzioni: il personaggio è alto circa 2.8 unità e le porte erano più basse di lui.
@@ -1779,6 +1783,7 @@ doorList.forEach(d => {
 const SHOP_SAY = {
   dacosta: ["Vado a mangiare una pizza da Da Costa!"], macdonald: ["Ho voglia di un hamburger: vado al Mac Donald!"],
   sushi: ["Oggi pranzo con il sushi di Sakura!"], elite: ["Ho prenotato un tavolo all'Elite9, che eleganza!"],
+  polizia: ["Vado in stazione di polizia: devo fare una denuncia!"],
   supermercato: ["Devo fare la spesa al Super Market.", "spesa"], lavoro: ["Vado al Job Center: cerco un lavoro nuovo!"],
   negozi: ["Vado a fare shopping al Sunshine Mall!", "shopping"], aeroporto: ["Vado all'aeroporto: arriva mia zia dall'Italia!", "valigia"]
 };
@@ -2663,7 +2668,7 @@ const INTERIORS = {
     spot(I, { name: "Sportello lavoro", icon: "💼", x: -5, z: -1.8,
       desc: () => (state.job ? `Ora lavori come ${state.job}. ` : "") + "Un turno al giorno, dalle 7 alle 22. Durante il turno lavori davvero: segui le istruzioni in alto.",
       actions: () => {
-        const a = Object.entries(JOBS).map(([name, J]) => ({ label: `Diventa ${name}: ${J.where} ($${J.pay} a turno)`, disabled: state.job === name,
+        const a = Object.entries(JOBS).filter(([, J]) => !J.office).map(([name, J]) => ({ label: `Diventa ${name}: ${J.where} ($${J.pay} a turno)`, disabled: state.job === name,
           run: () => { state.job = name; updateWallet(); log(`Assunto! Sei ${name.toLowerCase()}: i turni si fanno ${J.where}, ${J.ask}.`); } }));
         if (state.job) a.push({ label: "Lascia il lavoro", run: () => { log(`Hai lasciato il lavoro da ${state.job}.`); state.job = null; updateWallet(); } });
         return a;
@@ -2678,6 +2683,49 @@ const INTERIORS = {
       actions: () => [{ label: "Bevi un bicchiere", run: () => act({ energy: 3, min: 2, text: "Glu glu... fresca!" }) }] });
     spot(I, { name: "Eliminacode", icon: "🎟", x: -3.5, z: 4, desc: "Prendi il numero e attendi il tuo turno.",
       actions: () => [{ label: "Prendi il numero", run: () => { ticket++; log(`Hai il numero A-${String(ticket).padStart(2, "0")}. Prego, si accomodi!`); } }] });
+    return I;
+  },
+
+  // ---------- STAZIONE DI POLIZIA: accoglienza, sportello di reclutamento e auto di pattuglia ----------
+  polizia() {
+    const I = newInterior({ w: 18, d: 14, h: 4.6, bg: 0x141c2e,
+      floor: canvasMat(tiles("#dfe6ee", "#b9c4d2", 3), 6, 5, { roughness: 0.8 }),
+      wall: canvasMat(bands("#e8eef7", [[0.5, 0.05, "#1d3557"], [0.8, 0.12, "#c9d6e6"]]), 5, 1), ceil: M(0xf4f6fa), amb: 0.85, key: 0.45 });
+    I.welcome = "Stazione di polizia. Allo sportello puoi farti assumere come poliziotto; poi esci in pattuglia dall'auto.";
+    // bancone d'accoglienza con due agenti
+    solidBox(I, 12, 1.1, 1.2, 0x1d3557, 0, 0.55, -3.6);
+    deco(I, B(12.2, 0.08, 1.4), M(0xe9eef5), 0, 1.12, -3.6);
+    for (const x of [-4, 4]) staff(I, x, -5, 0, { shirt: 0x1d3557, hair: x < 0 ? 0x111111 : 0xb5651d, skin: x < 0 ? 0x8d5524 : 0xffdbac });
+    put(signPlane("POLIZIA", 4.5, 1.1, "#1d3557", "#ffffff"), I, 0, 3.4, -6.97);
+    // bacheca dei ricercati
+    put(boardPlane(3.2, 1.8, (g, w, h) => {
+      g.fillStyle = "#c79a6b"; g.fillRect(0, 0, w, h); noise(g, w, h, 1500, 0.15);
+      g.strokeStyle = "#7a4a2a"; g.lineWidth = 14; g.strokeRect(0, 0, w, h);
+      [["RICERCATO", "Rapina al Mac Donald", 30, 30], ["SCOMPARSO", "Cane di Lummus Park", 270, 50], ["AVVISO", "Attenti ai borseggi", 150, 160]].forEach(([a, b, x, y]) => {
+        g.fillStyle = "#fff8e7"; g.fillRect(x, y, 230, 110); g.fillStyle = "#e63946"; g.textAlign = "center";
+        g.font = "700 24px Poppins, sans-serif"; g.fillText(a, x + 115, y + 36); g.fillStyle = "#222"; g.font = "600 18px Poppins, sans-serif"; g.fillText(b, x + 115, y + 72);
+      });
+    }), I, -8.97, 2.2, 0, Math.PI / 2);
+    // celle: sbarre e panca
+    for (let x = 5.6; x <= 8.4; x += 0.6) deco(I, B(0.08, 3, 0.08), 0x9aa5b1, x, 1.5, -5.6);
+    deco(I, B(0.08, 3, 2.9), 0x9aa5b1, 8.4, 1.5, -4.15);
+    solidBox(I, 2.6, 0.5, 0.8, 0x8d99ae, 7, 0.25, -6.2);
+    // sala d'attesa
+    for (let z = 0; z <= 3; z += 1) chair(I, 8.2, z, -Math.PI / 2, M(0x1d3557), M(0x777777));
+    I.solids.push({ x: 8.2, z: 1.5, w: 0.8, d: 5, h: 1.2 });
+    plant(I, -8.2, -6.2, 1.2); plant(I, -8.2, 6.2); plant(I, 8.2, 6.2);
+    spot(I, { name: "Sportello reclutamento", icon: "👮", x: -5, z: -1.8,
+      desc: () => (state.job === "Poliziotto" ? "Sei già in servizio come poliziotto. " : "") + "Il turno dura 150 secondi, dalle 7 alle 22: esci in pattuglia e segui la freccia gialla.",
+      actions: () => {
+        const J = JOBS.Poliziotto;
+        return [{ label: `Diventa Poliziotto: ${J.where} ($${J.pay} a turno)`, disabled: state.job === "Poliziotto",
+          run: () => { state.job = "Poliziotto"; updateWallet(); log(`Assunto! Sei poliziotto: i turni si fanno ${J.where}. Esci dall'auto di pattuglia.`); } }];
+      } });
+    spot(I, { name: "Auto di pattuglia", icon: "🚓", x: 4.5, z: 4, desc: "",
+      run: () => startPatrolOut() });
+    spot(I, { name: "Bacheca ricercati", icon: "📌", x: -7.4, z: 0, desc: "Foto sgranate e taglie: «Ricercato per rapina», «Scomparso un cane», «Attenti ai borseggi».", actions: () => [] });
+    spot(I, { name: "Distributore di caffè", icon: "☕", x: 6.8, z: -5.3, desc: "Caffè nero bollente.",
+      actions: () => [{ label: "Prendi un caffè", run: () => act({ energy: 6, min: 3, text: "Un caffè nero per restare svegli in servizio." }) }] });
     return I;
   },
 
@@ -3512,7 +3560,17 @@ function exitPlace() {
     player.position.set(p.x, 0, p.z); player.rotation.y = face * Math.PI / 2;
     yaw = -face * Math.PI / 2; pitch = 0.32; dist = 15;
     log(`Sei uscito da ${pl.name}. ${bye}`.trim());
+    if (patrolOut) { patrolOut = false; startShift("Poliziotto"); }   // la pattuglia parte appena sei fuori
   });
+}
+// dall'auto di pattuglia nella stazione si esce direttamente in servizio
+let patrolOut = false;
+function startPatrolOut() {
+  const why = shiftWhy("Poliziotto");
+  if (state.job !== "Poliziotto") { log("Solo i poliziotti escono in pattuglia: fatti assumere allo sportello."); return; }
+  if (why) { log(`Non puoi uscire in pattuglia: ${why}.`); return; }
+  patrolOut = true;
+  exitPlace();
 }
 
 // ================= CAMERA IN TERZA PERSONA =================
@@ -3791,7 +3849,7 @@ const mmBase = document.createElement("canvas"); mmBase.width = mm.width; mmBase
   ROADS_EW.forEach(z => rect(-200, z - 5, 66, z + 5, "#565a63"));
   solids.forEach(s => rect(s.x - s.w / 2, s.z - s.d / 2, s.x + s.w / 2, s.z + s.d / 2, "#f5b8d3"));
 }
-const PLACE_ICON = { casa: "🏠", dacosta: "🍕", macdonald: "🍔", sushi: "🍣", elite: "🍷", supermercato: "🛒", lavoro: "💼", negozi: "🛍", aeroporto: "✈", parco: "🌴", canile: "🐕" };
+const PLACE_ICON = { casa: "🏠", dacosta: "🍕", macdonald: "🍔", sushi: "🍣", elite: "🍷", supermercato: "🛒", lavoro: "💼", negozi: "🛍", aeroporto: "✈", parco: "🌴", canile: "🐕", polizia: "🚓" };
 function drawArrow(px, pz) {
   mctx.save(); mctx.translate(px, pz); mctx.rotate(-player.rotation.y);
   mctx.fillStyle = "#22e1ff"; mctx.strokeStyle = "#1b1640"; mctx.lineWidth = 1.2;
@@ -4025,7 +4083,9 @@ const JOBS = {
   Commesso: { place: "supermercato", pay: 50, where: "al Supermercato", ask: "parla con la cassa" },
   Pizzaiolo: { place: "dacosta", pay: 65, where: "alla Pizzeria Da Costa", ask: "chiedi al bancone" },
   Cameriere: { place: "elite", pay: 80, where: "da L'Elite9", ask: "chiedi al maître" },
-  Bagnino: { place: "spiaggia", pay: 70, where: "in spiaggia, dalle torrette", ask: "vai alla postazione dei bagnini" }
+  Bagnino: { place: "spiaggia", pay: 70, where: "in spiaggia, dalle torrette", ask: "vai alla postazione dei bagnini" },
+  // il poliziotto si assume allo sportello della stazione (non al Job Center)
+  Poliziotto: { place: "polizia", pay: 90, where: "in pattuglia tra Collins Ave e Ocean Drive", ask: "esci in pattuglia dall'auto nella stazione", office: true }
 };
 const SHIFT_TIME = 150;
 let shift = null;
@@ -4057,6 +4117,12 @@ function shiftSteps(job, I) {
       st.push({ at: [139, tz + rr(-6, 6)], text: "Porta il salvagente al bagnante in difficoltà", carry: null });
       st.push({ at: [LIFEGUARD_X - 3.5, tz], text: "Torna in postazione e controlla la spiaggia", carry: null });
     }
+  } else if (job === "Poliziotto") {
+    // pattuglia all'aperto: dalla stazione lungo Collins Ave fino a Ocean Drive, e ritorno
+    st.push({ at: [-10, -90], text: "Ferma il traffico all'incrocio di Collins Ave", carry: null });
+    st.push({ at: [60, -90], text: "Controlla il parcheggio su Ocean Drive", carry: null });
+    st.push({ at: [60, 0], text: "Insegui un borseggiatore fino al lungomare", carry: null });
+    st.push({ at: [-10, -60], text: "Torna alla stazione e consegna il rapporto", carry: null });
   } else if (job === "Commesso") {
     for (let i = 0; i < 4; i++) {
       const [ux, label] = pick(W.aisles), side = rnd() < 0.5 ? -1 : 1;
