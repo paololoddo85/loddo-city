@@ -22,6 +22,6 @@ Ogni locale si può visitare: avvicinati alla porta e premi **E**. Casa, Pizzeri
 
 **Canile Miami:** nei box puoi adottare un cane (30$, serve prima una casa). Il cane ti segue per la città e con **E** lo coccoli.
 
-**Salvataggi:** con **G**, col bottone 💾 Salva o dal menu 🗂 Menu (dove trovi Salva e Carica) scegli uno dei 3 slot per salvare la partita (soldi, bisogni, zaino, baule, amici, telefono, viaggi, posizione) e riprenderla quando vuoi, anche dalla pagina delle regole con "Carica una partita salvata". I salvataggi restano nel browser.
+**Salvataggi:** con **G** o dal bottone 🗂 Menu (dove trovi Salva e Carica) scegli uno dei 3 slot per salvare la partita (soldi, bisogni, zaino, baule, amici, telefono, viaggi, posizione) e riprenderla quando vuoi, anche dalla pagina delle regole con "Carica una partita salvata". I salvataggi restano nel browser.
 
 All'avvio si apre la pagina delle **regole** con la versione del gioco (si riapre con **H** o con "? Regole" in basso a destra).
