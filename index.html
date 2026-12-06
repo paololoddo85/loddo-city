@@ -351,6 +351,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.14.1</b> · Minimappa: ogni luogo ha la sua icona in un cerchietto, anche Sakura Sushi e il Canile Miami.</p>
         <p><b>1.14.0</b> · Ordinare vuol dire ricevere: cocktail, cene, pizze, snack, bibite e gelati arrivano nello zaino e si consumano con Z. Se lo zaino è pieno non paghi.</p>
         <p><b>1.13.0</b> · Nuova destinazione: Grugliasco, raggiungibile in aereo dall'aeroporto (100$, 9 ore). Le strade, i palazzi e i parchi sono quelli veri, presi da OpenStreetMap.</p>
         <p><b>1.12.0</b> · Canile Miami: nei box puoi adottare un cane (30$, serve una casa). Il cane ti segue per la città e con E lo coccoli. Palazzi proporzionati alle persone: le porte sono più alte del personaggio.</p>
@@ -397,7 +398,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.14.0", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.14.1", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -3763,7 +3764,7 @@ const mmBase = document.createElement("canvas"); mmBase.width = mm.width; mmBase
   ROADS_EW.forEach(z => rect(-200, z - 5, 66, z + 5, "#565a63"));
   solids.forEach(s => rect(s.x - s.w / 2, s.z - s.d / 2, s.x + s.w / 2, s.z + s.d / 2, "#f5b8d3"));
 }
-const PLACE_ICON = { casa: "🏠", dacosta: "🍕", macdonald: "🍔", sushi: "🍣", elite: "🍷", supermercato: "🛒", lavoro: "💼", negozi: "🛍", aeroporto: "✈", parco: "🌴" };
+const PLACE_ICON = { casa: "🏠", dacosta: "🍕", macdonald: "🍔", sushi: "🍣", elite: "🍷", supermercato: "🛒", lavoro: "💼", negozi: "🛍", aeroporto: "✈", parco: "🌴", canile: "🐕" };
 function drawArrow(px, pz) {
   mctx.save(); mctx.translate(px, pz); mctx.rotate(-player.rotation.y);
   mctx.fillStyle = "#22e1ff"; mctx.strokeStyle = "#1b1640"; mctx.lineWidth = 1.2;
@@ -3788,8 +3789,14 @@ function drawMinimap() {
   if (world !== OUTDOOR) { drawRoomMap(); return; }
   mctx.drawImage(mmBase, 0, 0);
   mctx.setTransform(2, 0, 0, 2, 0, 0);
-  mctx.font = "9px sans-serif"; mctx.textAlign = "center"; mctx.textBaseline = "middle";
-  places.forEach(pl => mctx.fillText(PLACE_ICON[pl.id] || "•", mapX(pl.x), mapZ(pl.id === "parco" ? -10 : pl.z)));
+  mctx.font = "11px sans-serif"; mctx.textAlign = "center"; mctx.textBaseline = "middle";
+  // ogni luogo ha un cerchietto bianco con bordo scuro: si vede anche sopra palazzi e fondo chiaro
+  places.forEach(pl => {
+    const px = mapX(pl.x), pz = mapZ(pl.id === "parco" ? -10 : pl.z);
+    mctx.beginPath(); mctx.arc(px, pz, 5.5, 0, TAU); mctx.fillStyle = "#ffffff"; mctx.fill();
+    mctx.lineWidth = 0.8; mctx.strokeStyle = "#1b1640"; mctx.stroke();
+    mctx.fillStyle = "#1b1640"; mctx.fillText(PLACE_ICON[pl.id] || "•", px, pz + 0.5);
+  });
   npcs.forEach(n => { mctx.fillStyle = n.friend ? "#ff4fa3" : "#ffffff"; mctx.beginPath(); mctx.arc(mapX(n.g.position.x), mapZ(n.g.position.z), 1.8, 0, TAU); mctx.fill(); });
   drawArrow(mapX(player.position.x), mapZ(player.position.z));
 }
