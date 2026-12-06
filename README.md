@@ -4,6 +4,8 @@ Gioco open world in terza persona ambientato in una South Beach in stile Miami: 
 
 Gioca qui: https://paololoddo85.github.io/loddo-city/
 
+Le barche si possono guidare: sali a bordo con **E**, vai al timone dietro la cabina e premi **E** (W/S, A/D, Shift turbo).
+
 Ogni locale si può visitare: avvicinati alla porta e premi **E**. Casa, Pizzeria Da Costa, L'Elite9, Supermercato, Job Center, Sunshine Mall, Aeroporto e Stazione di polizia hanno ciascuno un interno diverso, con oggetti e persone con cui interagire.
 
 **Mac Donald e Sakura Sushi:** su Ocean Drive. Al Mac Donald ordini al totem, ritiri il vassoio e ti siedi; al sushi ordini dal tablet al tavolo (All You Can Eat o menù) e la cameriera porta i piatti. Il cibo è in 3D e si mangia un boccone alla volta con **E**.
