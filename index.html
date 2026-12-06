@@ -354,6 +354,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.18.2</b> · Salvataggi separati: 💾 Salva mostra solo gli slot per salvare, 📂 Carica solo quelli da riprendere.</p>
         <p><b>1.18.1</b> · Non resti più incastrato dentro gli alberi o gli altri oggetti: se succede, il personaggio viene spostato sul punto libero più vicino.</p>
         <p><b>1.18.0</b> · Nuova <b>Stazione di polizia</b> su Collins Ave. Allo sportello ti assumono come <b>Poliziotto</b> ($90 a turno): esci con l'auto di pattuglia e fai il giro di Collins Ave e Ocean Drive, fermando il traffico e inseguendo un borseggiatore.</p>
         <p><b>1.17.1</b> · Quando saluti un passante, la sua frase esce in un fumetto sopra la testa, oltre che nel riquadro in basso.</p>
@@ -407,7 +408,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.18.1", GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.18.2", GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -3674,7 +3675,7 @@ addEventListener("keydown", e => {
   if (bagKey(e)) return;
   if (e.code === "KeyZ" && !e.repeat) { openBag(); return; }
   if (e.code === "KeyH" && !e.repeat) { openRules(); return; }
-  if (e.code === "KeyG" && !e.repeat && !dialogOpen && panel.classList.contains("hidden") && !phoneOpen && !arcadeOpen) { openSaves(); return; }
+  if (e.code === "KeyG" && !e.repeat && !dialogOpen && panel.classList.contains("hidden") && !phoneOpen && !arcadeOpen) { openSaves("save"); return; }
   if (e.code === "KeyP" && !e.repeat && !dialogOpen && panel.classList.contains("hidden")) { togglePhone(); return; }
   if (e.code === "Escape") { if (dialogOpen) closeDialog(); else if (!panel.classList.contains("hidden")) closePanel(); }
   if (e.code === "KeyE" && !e.repeat) interact();
@@ -5978,24 +5979,32 @@ function loadGame(i) {
     log(`📂 Partita caricata dallo slot ${i}: giorno ${state.day}, ore ${hhmm(state.time)}.`);
   });
 }
-const savesMenu = {
-  name: "💾 Salvataggi",
-  desc: () => saveBusy() || "Scegli uno slot per salvare la partita o per riprenderla da dove l'avevi lasciata.",
-  actions() {
-    const busy = saveBusy(), a = [];
-    for (let i = 1; i <= SAVE_SLOTS; i++) {
-      const d = readSlot(i);
-      const info = d ? `giorno ${d.state.day}, ${hhmm(d.state.time)}, ${usd(d.state.money)} · ${d.where ? d.where.name : ""} · ${new Date(d.when).toLocaleDateString("it-IT")}` : "vuoto";
-      a.push({ label: saveConfirm === i ? `⚠️ Sicuro? Sovrascrivi lo slot ${i}` : `💾 Salva nello slot ${i} (${info})`, disabled: !!busy,
-        run() { if (d && saveConfirm !== i) { saveConfirm = i; return; } saveConfirm = 0; saveGame(i); } });
-      if (d) a.push({ label: `📂 Carica lo slot ${i}`, disabled: !!busy, run() { saveConfirm = 0; loadGame(i); } });
+// mode "save": solo slot di salvataggio; mode "load": solo slot da caricare
+function savesMenu(mode) {
+  const save = mode === "save";
+  return {
+    name: save ? "💾 Salva partita" : "📂 Carica partita",
+    desc: () => saveBusy() || (save ? "Scegli lo slot in cui salvare la partita." : "Scegli la partita da riprendere da dove l'avevi lasciata."),
+    actions() {
+      const busy = saveBusy(), a = [];
+      for (let i = 1; i <= SAVE_SLOTS; i++) {
+        const d = readSlot(i);
+        const info = d ? `giorno ${d.state.day}, ${hhmm(d.state.time)}, ${usd(d.state.money)} · ${d.where ? d.where.name : ""} · ${new Date(d.when).toLocaleDateString("it-IT")}` : "vuoto";
+        if (save) {
+          a.push({ label: saveConfirm === i ? `⚠️ Sicuro? Sovrascrivi lo slot ${i}` : `💾 Salva nello slot ${i} (${info})`, disabled: !!busy,
+            run() { if (d && saveConfirm !== i) { saveConfirm = i; return; } saveConfirm = 0; saveGame(i); } });
+        } else if (d) {
+          a.push({ label: `📂 Carica lo slot ${i} (${info})`, disabled: !!busy, run() { loadGame(i); } });
+        }
+      }
+      if (!save && !a.length) a.push({ label: "Nessun salvataggio da caricare", disabled: true, run() {} });
+      return a;
     }
-    return a;
-  }
-};
-function openSaves() { if (arcadeOpen || tabletOpen || dialogOpen) return; if (phoneOpen) closePhone(); if (bagOpen) closeBag(); saveConfirm = 0; if (!intro.classList.contains("hidden")) closeRules(); openPanel(savesMenu); }
-document.getElementById("saveBtn").onclick = openSaves;
-document.getElementById("loadBtn").onclick = openSaves;
+  };
+}
+function openSaves(mode) { if (arcadeOpen || tabletOpen || dialogOpen) return; if (phoneOpen) closePhone(); if (bagOpen) closeBag(); saveConfirm = 0; if (!intro.classList.contains("hidden")) closeRules(); openPanel(savesMenu(mode)); }
+document.getElementById("saveBtn").onclick = () => openSaves("save");
+document.getElementById("loadBtn").onclick = () => openSaves("load");
 
 // posizione iniziale della camera
 update(0.016);
