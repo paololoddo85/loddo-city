@@ -355,6 +355,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.26.1</b> · Stazione di polizia: se esci dalla stazione senza usare l'auto di pattuglia, il gioco ti ricorda che il turno non è ancora iniziato, così sai dove premere per far comparire i punti sulla minimappa.</p>
         <p><b>1.26.0</b> · Nel mare c'è uno <b>squalo gigante</b>, più grande di tutti gli altri. Sul timone della barca, con E ti sposti a prua e da lì puoi tuffarti in mare con E.</p>
         <p><b>1.25.0</b> · Nel <b>campetto da basket</b> puoi giocare: entra in campo con E, ricevi la palla dai compagni e premi E per tirare a canestro. Il punteggio compare in basso.</p>
         <p><b>1.24.0</b> · Stazione di polizia: il turno da poliziotto ha quattro tappe da fare davvero (fermare un'auto su Collins Ave, multare un'auto in sosta su Ocean Drive, inseguire e fermare un borseggiatore sul lungomare, consegnare il rapporto allo sportello). Sulla minimappa vedi i punti da raggiungere, numerati e in ordine.</p>
@@ -417,7 +418,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.26.0",GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.26.1",GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -3731,6 +3732,7 @@ function exitPlace() {
     yaw = -face * Math.PI / 2; pitch = 0.32; dist = 15;
     log(`Sei uscito da ${pl.name}. ${bye}`.trim());
     if (patrolOut) { patrolOut = false; startShift("Poliziotto"); }   // la pattuglia parte appena sei fuori
+    else if (pl.id === "polizia" && state.job === "Poliziotto") log("Il turno non è ancora iniziato: per partire in servizio esci dall'auto di pattuglia 🚓 dentro la stazione.");
   });
 }
 // dall'auto di pattuglia nella stazione si esce direttamente in servizio
