@@ -355,6 +355,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.27.2</b> · Correzione: se con la barca andavi oltre il bordo del mare e ti tuffavi (o caricavi una partita salvata lì), restavi bloccato in acqua senza poter tornare. Ora la barca si ferma prima del bordo e in acqua ti riporti sempre dentro il mare.</p>
         <p><b>1.27.1</b> · Il bottone 💾 Salva non c'è più: salvare e caricare si fanno dal bottone <b>🗂 Menu</b>, che apre i pulsanti <b>Salva partita</b> e <b>Carica partita</b>.</p>
         <p><b>1.27.0</b> · Nuovo bottone <b>🗂 Menu</b>: si apre un menù con i pulsanti <b>Salva partita</b> e <b>Carica partita</b>.</p>
         <p><b>1.26.1</b> · Stazione di polizia: se esci dalla stazione senza usare l'auto di pattuglia, il gioco ti ricorda che il turno non è ancora iniziato, così sai dove premere per far comparire i punti sulla minimappa.</p>
@@ -420,7 +421,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.27.1",GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.27.2",GAME_DATE = "7 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -4581,12 +4582,15 @@ function jumpOff() {
   const w = worldOf(b, l.x, (l.z < 0 ? -1 : 1) * 2.6);
   player.onBoat = null;
   player.position.x = w.x; player.position.z = w.z;
+  keepInSea();
   log("Splash! Sei in mare: nuota verso la prossima barca.");
 }
 
 // ---- timone: guidi la barca come l'auto (W/S avanti e indietro, A/D per virare, Shift turbo, E per lasciare il timone) ----
 const HELM = { x: -3.3, z: 0 };     // posto del timoniere sul ponte, dietro la cabina
-const BOAT_MIN_X = 165, BOAT_MAX = 900;   // il mare aperto: la barca non torna sulla spiaggia né si perde
+// il mare aperto: la barca non torna sulla spiaggia né esce dai bordi del mondo (con te a bordo, ci usciresti anche tu)
+const BOAT_MIN_X = 165, BOAT_EDGE = 8;
+const BOAT_MAX_X = OUTDOOR.bounds[1] - BOAT_EDGE, BOAT_MAX_Z = OUTDOOR.bounds[3] - BOAT_EDGE;
 let sailing = null;                 // la barca che stai guidando adesso
 function nearHelm() {
   if (!player.onBoat || sailing) return false;
@@ -4631,7 +4635,7 @@ function steerBoat(b, dt) {
 // muove la barca in avanti (o indietro) e si ferma davanti a un'altra barca o al bordo del mare
 function moveBoat(b, dt) {
   const a = b.heading, nx = b.g.position.x + Math.cos(a) * b.speed * dt, nz = b.g.position.z - Math.sin(a) * b.speed * dt;
-  if (nx < BOAT_MIN_X || Math.abs(nx) > BOAT_MAX || Math.abs(nz) > BOAT_MAX || yachts.some(o => o !== b && Math.hypot(o.g.position.x - nx, o.g.position.z - nz) < 9)) {
+  if (nx < BOAT_MIN_X || nx > BOAT_MAX_X || Math.abs(nz) > BOAT_MAX_Z || yachts.some(o => o !== b && Math.hypot(o.g.position.x - nx, o.g.position.z - nz) < 9)) {
     b.speed = 0; return;
   }
   const onMe = player.onBoat === b, l = onMe ? localOf(b, player.position.x, player.position.z) : null;
@@ -4658,9 +4662,19 @@ function updateLabels() {
   }
 }
 
+// in acqua non si può uscire dai bordi del mondo: chi c'è finito (es. da una partita salvata) viene riportato dentro,
+// altrimenti non potresti né avanzare né tornare indietro (blocked() vieta ogni passo fuori dai bordi)
+function keepInSea() {
+  if (world !== OUTDOOR || player.onBoat || driving) return;
+  const b = world.bounds, m = 1;
+  player.position.x = Math.max(b[0] + m, Math.min(b[1] - m, player.position.x));
+  player.position.z = Math.max(b[2] + m, Math.min(b[3] - m, player.position.z));
+}
+
 function update(dt) {
   elapsed += dt;
   let moving = false, run = 1;
+  keepInSea();
   // la barca resta solo se ci sei vicino: altrimenti sei in acqua o a terra
   if (player.onBoat && (world !== OUTDOOR || Math.hypot(player.position.x - player.onBoat.g.position.x, player.position.z - player.onBoat.g.position.z) > 9)) player.onBoat = null;
   if (sailing && sailing !== player.onBoat) releaseHelm();
