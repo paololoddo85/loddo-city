@@ -114,7 +114,7 @@
 
   /* ---- telefono ---- */
   #quick { position: fixed; right: 12px; bottom: 74px; display: flex; gap: 8px; }
-  #phoneBtn, #bagBtn, #saveBtn { padding: 8px 14px; border-radius: 999px; font: 700 14px Poppins, sans-serif;
+  #phoneBtn, #bagBtn, #menuBtn { padding: 8px 14px; border-radius: 999px; font: 700 14px Poppins, sans-serif;
     color: #fff; cursor: pointer; display: flex; gap: 6px; align-items: center; }
   #phoneBtn .badge { background: var(--pink); border-radius: 999px; padding: 0 7px; font-size: 12px; }
   #phoneBtn .badge:empty { display: none; }
@@ -242,7 +242,7 @@
 <div id="help" class="card"><kbd>WASD</kbd>/<kbd>Frecce</kbd> muovi · <kbd>Shift</kbd> corri · Trascina: ruota · Rotella: zoom · <kbd>E</kbd> entra / usa / raccogli / guida · <kbd>Z</kbd> zaino · <kbd>Esc</kbd> chiudi <button id="rulesBtn" title="Regole (H)">? Regole</button> <span class="ver gameVer"></span></div>
 <div id="speedo" class="card hidden"></div>
 <div id="quick"><button id="bagBtn" class="card" title="Zaino (Z)">🎒 Zaino <span id="bagCount"></span></button>
-<button id="saveBtn" class="card" title="Salvataggi (G)">💾 Salva</button>
+<button id="menuBtn" class="card" title="Menu partita: salva o carica">🗂 Menu</button>
 <button id="phoneBtn" class="card" title="Telefono (P)">📱 <span id="phoneLbl">Telefono</span> <span class="badge" id="phoneBadge"></span></button></div>
 <div id="bag" class="box card hidden"><h2 id="bagTitle"></h2><div id="bagGrid"></div><div id="bagInfo"></div><button class="close" id="bagClose">Chiudi (Z)</button></div>
 <div id="phone" class="hidden"><div id="phScreen"><div id="phStatus"></div><div id="phBody"></div><div id="phHome" title="Home"></div></div></div>
@@ -355,6 +355,8 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.27.1</b> · Il bottone 💾 Salva non c'è più: salvare e caricare si fanno dal bottone <b>🗂 Menu</b>, che apre i pulsanti <b>Salva partita</b> e <b>Carica partita</b>.</p>
+        <p><b>1.27.0</b> · Nuovo bottone <b>🗂 Menu</b>: si apre un menù con i pulsanti <b>Salva partita</b> e <b>Carica partita</b>.</p>
         <p><b>1.26.1</b> · Stazione di polizia: se esci dalla stazione senza usare l'auto di pattuglia, il gioco ti ricorda che il turno non è ancora iniziato, così sai dove premere per far comparire i punti sulla minimappa.</p>
         <p><b>1.26.0</b> · Nel mare c'è uno <b>squalo gigante</b>, più grande di tutti gli altri. Sul timone della barca, con E ti sposti a prua e da lì puoi tuffarti in mare con E.</p>
         <p><b>1.25.0</b> · Nel <b>campetto da basket</b> puoi giocare: entra in campo con E, ricevi la palla dai compagni e premi E per tirare a canestro. Il punteggio compare in basso.</p>
@@ -418,7 +420,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.26.1",GAME_DATE = "6 dicembre 2026";
+const GAME_VERSION = "1.27.1",GAME_DATE = "6 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -3891,9 +3893,11 @@ function interact() {
 
 // ================= PANNELLO LUOGHI =================
 const panel = document.getElementById("panel");
+let curPanel = null; // pannello attualmente mostrato
 function openPanel(pl) {
   paused = true;
   panel.classList.remove("hidden");
+  curPanel = pl;
   document.getElementById("ptitle").textContent = pl.name;
   document.getElementById("pdesc").textContent = typeof pl.desc === "function" ? pl.desc() : pl.desc;
   const box = document.getElementById("pactions");
@@ -3903,7 +3907,8 @@ function openPanel(pl) {
     const b = document.createElement("button");
     b.textContent = a.label;
     b.disabled = !!a.disabled;
-    b.onclick = () => { a.run(); if (!panel.classList.contains("hidden")) openPanel(pl); };
+    // ridisegna il pannello solo se l'azione non ne ha aperto un altro (es. il Menu che apre Salva)
+    b.onclick = () => { const was = curPanel; a.run(); if (!panel.classList.contains("hidden") && curPanel === was) openPanel(pl); };
     box.appendChild(b);
   });
 }
@@ -6280,8 +6285,24 @@ function savesMenu(mode) {
   return pl;
 }
 function openSaves(mode) { if (arcadeOpen || tabletOpen || dialogOpen) return; if (phoneOpen) closePhone(); if (bagOpen) closeBag(); saveConfirm = 0; saveNameSlot = 0; if (!intro.classList.contains("hidden")) closeRules(); openPanel(savesMenu(mode)); }
-document.getElementById("saveBtn").onclick = () => openSaves("save");
 document.getElementById("loadBtn").onclick = () => openSaves("load");
+// Menu partita: un solo bottone che apre i due pulsanti Salva e Carica
+const menuBtn = document.getElementById("menuBtn");
+const menuPanel = {
+  name: "🗂 Menu partita",
+  desc: "Salva la partita o riprendi una partita salvata.",
+  actions: () => [
+    { label: "💾 Salva partita", run() { openSaves("save"); } },
+    { label: "📂 Carica partita", run() { openSaves("load"); } }
+  ]
+};
+function openMenu() {
+  if (arcadeOpen || tabletOpen || dialogOpen || !panel.classList.contains("hidden")) return;
+  if (phoneOpen) closePhone();
+  if (bagOpen) closeBag();
+  openPanel(menuPanel);
+}
+menuBtn.onclick = () => { menuBtn.blur(); openMenu(); };
 
 // posizione iniziale della camera
 update(0.016);
