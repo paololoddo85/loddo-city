@@ -259,8 +259,8 @@
       <span class="ver">Versione <span id="gameVerLong"></span> · <span id="gameDate"></span></span>
     </div>
     <div class="upd"><button id="updBtn" type="button">🔄 Controlla aggiornamenti</button> <span id="updMsg"></span></div>
-    <p class="lead">Sei appena arrivato a <b>South Beach, Miami</b> con $150 in tasca. Trova una casa, un lavoro e degli amici,
-      e goditi la vita tra palme, neon e oceano.</p>
+    <p class="lead">Sei appena arrivato a <b>South Beach, Miami</b>, un'<b>isola</b> circondata dal mare, con $150 in tasca. Trova una casa, un lavoro e degli amici,
+      e goditi la vita tra palme, neon e oceano. Dall'isola si esce solo in aereo.</p>
 
     <h3>Obiettivi</h3>
     <ul>
@@ -268,7 +268,7 @@
       <li>💼 Trova un <b>lavoro</b> al Job Center e fai un turno al giorno per guadagnare.</li>
       <li>❤️ Fatti degli <b>amici</b> a Lummus Park: parla con loro, invitali a mangiare.</li>
       <li>🛍 Spendi bene: spesa, vestiti, telefono, console e videogiochi, gelati.</li>
-      <li>✈ <b>Viaggia</b>: dall'aeroporto voli davvero a Roma, Londra, New York, Tokyo e Grugliasco.</li>
+      <li>✈ <b>Viaggia</b>: dall'aeroporto voli davvero a Roma, Londra, New York, Tokyo e Grugliasco. È l'unico modo per lasciare l'isola.</li>
       <li>🐕 <b>Adotta un cane</b> al Canile Miami: ti seguirà per la città.</li>
     </ul>
 
@@ -355,6 +355,8 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.30.0</b> · Le missioni del poliziotto cambiano a ogni turno: due compiti scelti a caso tra fermare un'auto che passa col rosso, multare un'auto in sosta, sgomberare un incidente e dirigere il traffico (da premere più volte), più sempre l'inseguimento del borseggiatore. Le auto non spariscono più: quando il compito è finito ripartono e tornano nel traffico.</p>
+        <p><b>1.30.0</b> · Ambientazione su un'isola: Miami Beach è circondata dal mare su tutti i lati, e il bordo della mappa è davvero mare. Se ci sbatti contro, il gioco te lo ricorda. L'unica via per lasciare l'isola è l'aeroporto.</p>
         <p><b>1.29.1</b> · Il borseggiatore catturato non lascia più la scritta del fumetto in aria.</p>
         <p><b>1.29.0</b> · Il cibo e le bibite comprati si mangiano davvero: premi Z, scegli il cibo e il personaggio lo porta alla bocca, boccone per boccone o a sorsi, come al Mac Donald e da Sakura Sushi. Vale anche per il cibo del frigo di casa.</p>
         <p><b>1.28.0</b> · Un murale tramonto vicino a Casa nasconde una stanza: ci passi attraverso, senza porta, premendo verso la parete. Dentro c'è un PC: premi E per giocare a Pixel Catch.</p>
@@ -424,7 +426,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.29.1",GAME_DATE = "8 dicembre 2026";
+const GAME_VERSION = "1.30.0",GAME_DATE = "8 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -753,6 +755,15 @@ const places = [
       { label: "Passeggia (30 min)", run: () => act({ fun: 12, energy: -3, min: 30, text: "Due passi tra le palme, che bella giornata." }) },
       { label: "Fai jogging sul lungomare (45 min)", run: () => act({ fun: 15, energy: -15, hygiene: -15, hunger: -10, min: 45, text: "Corsa sul lungomare: ti senti in forma (ma sudato)!" }) }
     ] },
+  // cimitero fuori città, in fondo a Collins Ave: si arriva a piedi, è un luogo come il parco (si preme E e si sceglie cosa fare)
+  { id: "cimitero", name: "Cimitero di Miami", kind: "cemetery", x: -10, z: -276, w: 40, d: 28, noCollide: true,
+    desc: "Il cimitero fuori città, in fondo a Collins Ave: cipressi, lapidi antiche e un mausoleo con la croce. Silenzio e rispetto, per chi ci ha lasciato.",
+    actions: () => [
+      { label: "Passeggia tra le tombe (30 min)", run: () => act({ fun: 3, energy: -4, min: 30, text: "Leggi i nomi sulle lapidi: il silenzio qui è quasi magico." }) },
+      { label: "Porta un fiore su una tomba (15 min, $5)", run: () => act({ cost: 5, fun: 2, min: 15, text: "Hai lasciato un fiore fresco su una tomba. Un bel gesto." }) },
+      { label: "Medita in silenzio (45 min)", run: () => act({ energy: 12, fun: -2, min: 45, text: "Un po' di silenzio: ti senti più calmo e riposato." }) },
+      { label: "Cerca la lapide più strana (10 min)", run: () => act({ fun: 6, min: 10, text: "«Qui riposa Gino, che non ha mai pagato il parcheggio.» Ti scappa un sorriso." }) }
+    ] },
   { id: "dacosta", name: "Pizzeria Da Costa", kind: "shop", strip: "ocean", z: -50, lw: 18, ld: 14, h: 8, tables: true,
     wall: 0xffc8dd, trim: 0xffffff, glass: 0x4a7fa6, awn: 0xe63946, neon: 0xff4f7b, sign: "Da Costa Pizza" },
   { id: "macdonald", name: "Mac Donald", kind: "shop", strip: "ocean", z: -27, lw: 22, ld: 14, h: 8,
@@ -928,6 +939,7 @@ function buildPark(pl) {
 const reserved = {};
 places.forEach(pl => {
   if (pl.kind === "park") { buildPark(pl); pl.top = 2; return; }
+  if (pl.kind === "cemetery") { pl.top = 5; return; }   // costruito più sotto, dopo i banchi e gli oggetti ripetuti
   const ky = pl.kind === "airport" ? 1 : BUILD_KY;   // l'aeroporto resta com'è: ha l'aereo dentro
   const g = stripGroup(pl.strip, pl.z, pl.ld, ky);
   pl.group = g;
@@ -975,8 +987,9 @@ for (const sn in STRIPS) for (const [b0, b1] of BLOCKS) {
 
 // ---- Terreno, strade, spiaggia ----
 const concreteCv = makeCanvas(128, 128, g => { g.fillStyle = "#d6cfc2"; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 1500, 0.08); g.strokeStyle = "rgba(0,0,0,.07)"; g.lineWidth = 2; g.strokeRect(0, 0, 128, 128); });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 1800), new THREE.MeshStandardMaterial({ map: texFrom(concreteCv, 175, 450), roughness: 0.95 }));
-ground.rotation.x = -Math.PI / 2; ground.position.set(-255, 0, 0); ground.userData.noCast = true; scene.add(ground);
+// l'isola: la terra si ferma a x -200 (ovest) e a z ±250 (nord e sud); oltre c'è il mare
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(295, 500), new THREE.MeshStandardMaterial({ map: texFrom(concreteCv, 74, 125), roughness: 0.95 }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(-52.5, 0, 0); ground.userData.noCast = true; scene.add(ground);
 
 const roadCv = makeCanvas(128, 256, g => {
   g.fillStyle = "#3c3f46"; g.fillRect(0, 0, 128, 256); noise(g, 128, 256, 2500, 0.12);
@@ -1027,11 +1040,11 @@ function oceanColor(x) {
   return c.copy(C_MID).lerp(C_DEEP, Math.min(1, (d - 45) / 120));
 }
 const oceanMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.05, flatShading: true, transparent: true, opacity: 0.93 });
-function oceanPlane(x0, x1, z0, z1, sx, sz) {
+function oceanPlane(x0, x1, z0, z1, sx, sz, colorAt = oceanColor) {
   const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, sx, sz);
   geo.rotateX(-Math.PI / 2); geo.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
   const p = geo.attributes.position, col = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) oceanColor(p.getX(i)).toArray(col, i * 3);
+  for (let i = 0; i < p.count; i++) colorAt(p.getX(i)).toArray(col, i * 3);
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   const m = new THREE.Mesh(geo, oceanMat); m.userData.noCast = true; m.frustumCulled = false; scene.add(m);
   return m;
@@ -1039,6 +1052,9 @@ function oceanPlane(x0, x1, z0, z1, sx, sz) {
 const OX0 = 130, OX1 = 380, OZ = 320;
 const ocean = oceanPlane(OX0, OX1, -OZ, OZ, 75, 192);
 const oceanFar = [oceanPlane(OX1, 1800, -1800, 1800, 40, 1), oceanPlane(OX0, OX1, -1800, -OZ, 40, 1), oceanPlane(OX0, OX1, OZ, 1800, 40, 1)];
+// il mare circonda l'isola anche a ovest, a nord e a sud (la terra finisce a x -200 e a z ±250)
+const bayColor = () => C_MID;
+oceanFar.push(oceanPlane(-1800, -195, -1800, 1800, 40, 1, bayColor), oceanPlane(-195, OX0, -1800, -250, 20, 1, bayColor), oceanPlane(-195, OX0, 250, 1800, 20, 1, bayColor));
 const oPos = ocean.geometry.attributes.position;
 const oX = new Float32Array(oPos.count), oZ = new Float32Array(oPos.count);
 for (let i = 0; i < oPos.count; i++) { oX[i] = oPos.getX(i); oZ[i] = oPos.getZ(i); }
@@ -2262,7 +2278,7 @@ scene.traverse(o => {
 });
 
 // ================= MONDO CORRENTE (esterno o interno di un locale) =================
-const OUTDOOR = { scene, solids, obstacles, bounds: [-195, 330, -246, 246], labels: [], hotspots: cityHotspots, seats: outdoorSeats };
+const OUTDOOR = { scene, solids, obstacles, bounds: [-195, 330, -300, 246], labels: [], hotspots: cityHotspots, seats: outdoorSeats };
 let world = OUTDOOR, currentPlace = null, snapCam = false;
 
 // Etichette dei luoghi
@@ -3009,7 +3025,7 @@ const INTERIORS = {
     I.solids.push({ x: 8.2, z: 1.5, w: 0.8, d: 5, h: 1.2 });
     plant(I, -8.2, -6.2, 1.2); plant(I, -8.2, 6.2); plant(I, 8.2, 6.2);
     spot(I, { name: "Sportello reclutamento", icon: "👮", x: -5, z: -1.8,
-      desc: () => (state.job === "Poliziotto" ? "Sei già in servizio come poliziotto. " : "") + "Il turno dura 150 secondi, dalle 7 alle 22: esci in pattuglia e segui la freccia gialla.",
+      desc: () => (state.job === "Poliziotto" ? "Sei già in servizio come poliziotto. " : "") + "Il turno dura 3 minuti e mezzo, dalle 7 alle 22: ogni volta trovi compiti diversi. Esci in pattuglia e segui la freccia gialla.",
       actions: () => {
         const J = JOBS.Poliziotto;
         return [{ label: `Diventa Poliziotto: ${J.where} ($${J.pay} a turno)`, disabled: state.job === "Poliziotto",
@@ -3882,9 +3898,12 @@ addEventListener("pointermove", e => {
 canvas.addEventListener("wheel", e => { dist = Math.min(40, Math.max(6, dist + e.deltaY * 0.01)); }, { passive: true });
 
 // ================= COLLISIONI =================
+// chi sbatte contro il bordo dell'isola (cioè contro il mare) riceve un avviso, non più di una volta ogni 10 secondi
+let seaHit = false, seaCool = 0;
+const SEA_TEXT = "Il mare circonda l'isola: l'unica via per lasciarla è l'aeroporto, con un volo.";
 function blocked(x, z, r = 0.45) {
   const b = world.bounds;
-  if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) return true;
+  if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) { seaHit = true; return true; }
   for (const s of world.solids) if (x > s.x - s.w / 2 - r && x < s.x + s.w / 2 + r && z > s.z - s.d / 2 - r && z < s.z + s.d / 2 + r) return true;
   for (const o of world.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + r) return true;
   return false;
@@ -4000,7 +4019,7 @@ function currentAction() {
   const c = nearestCar();
   if (c) return { text: "Premi <b>E</b> per salire in macchina", run: () => enterCar(c) };
   const pl = nearestPlace();
-  if (pl) return pl.kind === "park" ? { text: `Premi <b>E</b>: ${pl.name}`, run: () => openPanel(pl) } : { text: `Premi <b>E</b> per entrare: ${pl.name}`, run: () => enterPlace(pl) };
+  if (pl) return pl.kind === "park" || pl.kind === "cemetery" ? { text: `Premi <b>E</b>: ${pl.name}`, run: () => openPanel(pl) } : { text: `Premi <b>E</b> per entrare: ${pl.name}`, run: () => enterPlace(pl) };
   if (petOwner.dog && petOwner.dog.g.visible && Math.hypot(petOwner.dog.g.position.x - player.position.x, petOwner.dog.g.position.z - player.position.z) < 2.5)
     return { text: `Premi <b>E</b> per coccolare ${state.pet.name}`, run: petPet };
   if (dr) return { text: "Zaino pieno: non puoi raccogliere altro", run: () => log(FULL) };
@@ -4160,7 +4179,7 @@ mm.addEventListener("click", () => {
   const big = mm.classList.toggle("big");
   mm.title = big ? "Clicca per rimpicciolire" : "Clicca per ingrandire";
 });
-const MX0 = -200, MZ0 = -250, MS = 0.36, MW = 370 * MS, MH = 500 * MS;
+const MX0 = -200, MZ0 = -300, MS = 0.36, MW = 370 * MS, MH = 550 * MS;   // in fondo c'è anche il cimitero, sotto Collins Ave
 mm.width = MW * 2; mm.height = MH * 2;
 const mapX = x => (x - MX0) * MS, mapZ = z => (z - MZ0) * MS;
 const mmBase = document.createElement("canvas"); mmBase.width = mm.width; mmBase.height = mm.height;
@@ -4175,7 +4194,7 @@ const mmBase = document.createElement("canvas"); mmBase.width = mm.width; mmBase
   ROADS_EW.forEach(z => rect(-200, z - 5, 66, z + 5, "#565a63"));
   solids.forEach(s => rect(s.x - s.w / 2, s.z - s.d / 2, s.x + s.w / 2, s.z + s.d / 2, "#f5b8d3"));
 }
-const PLACE_ICON = { casa: "🏠", dacosta: "🍕", macdonald: "🍔", sushi: "🍣", elite: "🍷", supermercato: "🛒", lavoro: "💼", negozi: "🛍", aeroporto: "✈", parco: "🌴", canile: "🐕", polizia: "🚓" };
+const PLACE_ICON = { casa: "🏠", dacosta: "🍕", macdonald: "🍔", sushi: "🍣", elite: "🍷", supermercato: "🛒", lavoro: "💼", negozi: "🛍", aeroporto: "✈", parco: "🌴", cimitero: "🪦", canile: "🐕", polizia: "🚓" };
 function drawArrow(px, pz) {
   mctx.save(); mctx.translate(px, pz); mctx.rotate(-player.rotation.y);
   mctx.fillStyle = "#22e1ff"; mctx.strokeStyle = "#1b1640"; mctx.lineWidth = 1.2;
@@ -4430,6 +4449,7 @@ const JOBS = {
   Poliziotto: { place: "polizia", pay: 90, where: "in pattuglia tra Collins Ave e Ocean Drive", ask: "esci in pattuglia dall'auto nella stazione", office: true }
 };
 const SHIFT_TIME = 150;
+const POLICE_TIME = 210;   // la pattuglia ha più compiti, quindi più tempo
 let shift = null;
 function shiftWhy(job) {
   if (state.job !== job) return "serve il lavoro dal Job Center";
@@ -4449,6 +4469,52 @@ function nearLifeguardTower() {
   if (world !== OUTDOOR || driving) return null;
   return towerZ.find(z => Math.hypot(player.position.x - (LIFEGUARD_X - 3.5), player.position.z - z) < 3) ?? null;
 }
+// ---- compiti della pattuglia: ogni factory crea le proprie tappe (con il loro stato) a ogni turno ----
+// un'auto fermata o multata non sparisce: finito il compito il conducente riparte e torna nel traffico
+function releaseCar(c) {
+  if (!c) return;
+  c.parked = false; c.driven = false; c.v = 0; c.sp = 9 * c.dir; c.leaving = true;   // riparte e, lontana dal giocatore, esce di scena
+  patrolProps = patrolProps.filter(x => x !== c);
+}
+const POLICE_TASKS = [
+  // auto che passa col rosso: la fermi, fai il verbale, e riparte
+  () => {
+    let car = null;
+    return [{ at: [-7, -105], text: "Ferma l'auto che passa col rosso su Collins Ave: avvicinati e premi E", carry: null,
+      setup: () => { car = patrolCar(-7, -105, false); }, onDone: () => releaseCar(car),
+      ok: "Auto fermata: hai fatto il verbale. Il conducente riparte imbronciato." }];
+  },
+  // auto in sosta vietata: stacchi la multa e il proprietario torna a riprendersela
+  () => {
+    let parked = null;
+    return [{ at: [60, -75], text: "Multa l'auto in sosta vietata su Ocean Drive: avvicinati e premi E", carry: null,
+      setup: () => { parked = patrolCar(60, -75, true); }, onDone: () => releaseCar(parked),
+      ok: "Multa staccata e messa sul parabrezza! Il proprietario torna e se ne va." }];
+  },
+  // incidente: metti in sicurezza la scena, le due auto ripartono una alla volta
+  () => {
+    let cars = [];
+    return [{ at: [60, -37], text: "Incidente su Ocean Drive: metti in sicurezza la scena, avvicinati e premi E", carry: null,
+      setup: () => { cars = [patrolCar(60, -41, true), patrolCar(60, -33, true)]; }, onDone: () => cars.forEach(releaseCar),
+      ok: "Scena sgomberata: le auto ripartono una alla volta." }];
+  },
+  // traffico: dirigi il traffico all'incrocio, con tre fischi
+  () => [{ at: [60, -120], text: "Dirigi il traffico all'incrocio: avvicinati e premi E", carry: null, times: 3,
+    tick: "Fischio! Ancora qualche auto da far passare.",
+    ok: "Traffico scorrevole, bravo!" }]
+];
+// il borseggiatore: sempre presente, scappa e va preso a piedi
+function POLICE_THIEF() {
+  let thief = null;
+  return [{ at: [70, -20], text: "Insegui il borseggiatore e fermalo: avvicinati e premi E", carry: null,
+    pos: () => thief ? [thief.g.position.x, thief.g.position.z] : [70, -20],
+    setup: () => {
+      thief = addPed({ direct: true, speed: 3.6, look: Object.assign(randLook(), { shirt: 0x1d1d1d }),
+        pick: q => ({ x: 70, z: player.position.z > q.g.position.z ? -40 : 60, dwell: [0, 0.2] }) });
+      thief.g.position.set(70, 0, -20); patrolProps.push(thief);
+    },
+    onDone: () => { removeProp(thief); thief = null; }, ok: "Borseggiatore ammanettato e portato via!" }];
+}
 function shiftSteps(job, I) {
   const W = I.work, st = [];
   const table = () => { const [tx, tz] = pick(I.tablesAt); return [tx, tz + 2.2]; };
@@ -4460,25 +4526,16 @@ function shiftSteps(job, I) {
       st.push({ at: [LIFEGUARD_X - 3.5, tz], text: "Torna in postazione e controlla la spiaggia", carry: null });
     }
   } else if (job === "Poliziotto") {
-    // pattuglia all'aperto: ogni tappa ha qualcosa da fare davvero, e si fa premendo E vicino al punto
-    let car = null, parked = null, thief = null;
-    st.push({ at: [-7, -105], text: "Ferma l'auto che passa col rosso su Collins Ave: avvicinati e premi E", carry: null,
-      setup: () => { car = patrolCar(-7, -105, false); }, onDone: () => { removeProp(car); car = null; },
-      ok: "Auto fermata: hai fatto il verbale." });
-    st.push({ at: [60, -75], text: "Multa l'auto in sosta vietata su Ocean Drive: avvicinati e premi E", carry: null,
-      setup: () => { parked = patrolCar(60, -75, true); }, onDone: () => { removeProp(parked); parked = null; },
-      ok: "Multa staccata e messa sul parabrezza!" });
-    st.push({ at: [70, -20], text: "Insegui il borseggiatore e fermalo: avvicinati e premi E", carry: null,
-      pos: () => thief ? [thief.g.position.x, thief.g.position.z] : [70, -20],
-      setup: () => {
-        thief = addPed({ direct: true, speed: 3.6, look: Object.assign(randLook(), { shirt: 0x1d1d1d }),
-          pick: q => ({ x: 70, z: player.position.z > q.g.position.z ? -40 : 60, dwell: [0, 0.2] }) });
-        thief.g.position.set(70, 0, -20); patrolProps.push(thief);
-      },
-      onDone: () => { removeProp(thief); thief = null; }, ok: "Borseggiatore preso!" });
-    st.push({ at: [-10, -60], text: "Consegna il rapporto allo sportello: premi E davanti alla stazione di polizia", carry: null,
+    // pattuglia: ogni turno pesca due compiti diversi dal mazzo, più sempre il borseggiatore e il rapporto finale
+    const pool = POLICE_TASKS.slice(), picked = [];
+    for (let k = 0; k < 2; k++) picked.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    st.push(...picked[0]());
+    st.push(...POLICE_THIEF());
+    st.push(...picked[1]());
+    const report = { at: [-10, -60], text: "Consegna il rapporto allo sportello: premi E davanti alla stazione di polizia", carry: null,
       pos: () => { const d = doorPos(places.find(p => p.id === "polizia")); return [d.x, d.z]; },
-      ok: "Rapporto consegnato. Turno quasi finito!" });
+      ok: "Rapporto consegnato. Turno quasi finito!" };
+    st.push(report);
   } else if (job === "Commesso") {
     for (let i = 0; i < 4; i++) {
       const [ux, label] = pick(W.aisles), side = rnd() < 0.5 ? -1 : 1;
@@ -4525,7 +4582,8 @@ function setCarry(kind) {
 }
 function startShift(job) {
   const I = world;
-  shift = { job, steps: shiftSteps(job, I), i: 0, t: SHIFT_TIME };
+  const total = job === "Poliziotto" ? POLICE_TIME : SHIFT_TIME;
+  shift = { job, steps: shiftSteps(job, I), i: 0, t: total, total };
   I.scene.add(marker);
   setCarry(null);
   log(`Inizia il turno da ${job.toLowerCase()}! Segui la freccia gialla e premi E. Hai ${SHIFT_TIME} secondi.`);
@@ -4556,12 +4614,12 @@ function showStep() {
 }
 function endShift(done) {
   const J = JOBS[shift.job];
-  patrolProps.slice().forEach(removeProp);
+  patrolProps.slice().forEach(o => o.axis ? releaseCar(o) : removeProp(o));   // le auto tornano nel traffico, i passanti se ne vanno
   marker.parent && marker.parent.remove(marker);
   setCarry(null);
   document.getElementById("task").classList.add("hidden");
   if (done) {
-    const bonus = shift.t > SHIFT_TIME / 2 ? 15 : 0;
+    const bonus = shift.t > shift.total / 2 ? 15 : 0;
     state.workedToday = true;
     act({ energy: -30, hunger: -20, hygiene: -15, fun: -5, min: 180 });
     earn(J.pay + bonus, `Turno finito! Hai guadagnato ${usd(J.pay)}${bonus ? ` + ${usd(bonus)} di mancia per la velocità` : ""}. Ci vediamo domani!`);
@@ -4580,6 +4638,10 @@ function shiftTarget() {
 }
 function doStep() {
   const s = shift.steps[shift.i];
+  if (s.times) {   // tappa ripetuta: serve premere E più volte
+    s.left = (s.left ?? s.times) - 1;
+    if (s.left > 0) { log(s.tick || `Ancora ${s.left}.`); return; }
+  }
   setCarry(s.carry);
   if (s.onDone) s.onDone();
   if (s.ok) log(s.ok);
@@ -4594,7 +4656,8 @@ function updateShift(dt) {
   const s = shift.steps[shift.i], m = Math.floor(shift.t / 60), sec = String(Math.floor(shift.t % 60)).padStart(2, "0");
   const el = document.getElementById("task");
   el.classList.remove("hidden");
-  const html = `💼 ${s.text} <span style="opacity:.75">(${shift.i + 1}/${shift.steps.length})</span> · ⏱ <b>${m}:${sec}</b>`;
+  const left = s.left ? ` · premi ancora <b>${s.left}</b> volte` : "";
+  const html = `💼 ${s.text}${left} <span style="opacity:.75">(${shift.i + 1}/${shift.steps.length})</span> · ⏱ <b>${m}:${sec}</b>`;
   if (el.innerHTML !== html) el.innerHTML = html;
   const [mx, mz] = stepXZ(s);
   marker.position.set(mx, 0, mz);   // il punto può muoversi (borseggiatore)
@@ -4635,6 +4698,11 @@ function updateCars(dt) {
     else { if (c.pos > 50) c.pos = -195; if (c.pos < -195) c.pos = 50; }
     c.g.position.set(c.axis === "x" ? c.pos : c.lane, 0, c.axis === "z" ? c.pos : c.lane);
     c.g.rotation.y = Math.atan2(-hz, hx);
+  }
+  // le auto del turno di pattuglia, ripartite, escono di scena quando sono lontane dal giocatore
+  if (world === OUTDOOR) for (let k = cars.length - 1; k >= 0; k--) {
+    const c = cars[k];
+    if (c.leaving && Math.hypot(c.g.position.x - player.position.x, c.g.position.z - player.position.z) > 160) { cars.splice(k, 1); scene.remove(c.g); }
   }
 }
 
@@ -4795,6 +4863,11 @@ function keepInSea() {
 function update(dt) {
   elapsed += dt;
   let moving = false, run = 1;
+  seaCool = Math.max(0, seaCool - dt);
+  if (seaHit) {
+    seaHit = false;
+    if (world === OUTDOOR && !driving && !player.onBoat && !sitting && seaCool === 0) { log(SEA_TEXT); seaCool = 10; }
+  }
   keepInSea();
   // la barca resta solo se ci sei vicino: altrimenti sei in acqua o a terra
   if (player.onBoat && (world !== OUTDOOR || Math.hypot(player.position.x - player.onBoat.g.position.x, player.position.z - player.onBoat.g.position.z) > 9)) player.onBoat = null;
