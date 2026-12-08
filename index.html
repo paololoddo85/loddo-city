@@ -355,6 +355,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.30.0</b> · Al PC nella stanza dietro il murale c'è una scena a pixel in stile avventura: una taverna con tre pirati, il camino che scoppietta e il menu dei verbi in basso. Clicca un verbo, poi un oggetto o un personaggio. Pixel Catch non c'è più.</p>
         <p><b>1.29.0</b> · Il cibo e le bibite comprati si mangiano davvero: premi Z, scegli il cibo e il personaggio lo porta alla bocca, boccone per boccone o a sorsi, come al Mac Donald e da Sakura Sushi. Vale anche per il cibo del frigo di casa.</p>
         <p><b>1.28.0</b> · Un murale tramonto vicino a Casa nasconde una stanza: ci passi attraverso, senza porta, premendo verso la parete. Dentro c'è un PC: premi E per giocare a Pixel Catch.</p>
         <p><b>1.27.2</b> ·Correzione: se con la barca andavi oltre il bordo del mare e ti tuffavi (o caricavi una partita salvata lì), restavi bloccato in acqua senza poter tornare. Ora la barca si ferma prima del bordo e in acqua ti riporti sempre dentro il mare.</p>
@@ -423,7 +424,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.29.0",GAME_DATE = "8 dicembre 2026";
+const GAME_VERSION = "1.30.0",GAME_DATE = "8 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -2297,57 +2298,180 @@ function buildStudio() {
   deco(I, B(2.1, 1.3, 0.12), 0x111111, 0, 1.85, bz - 0.25);      // monitor
   const scr = boardPlane(1.9, 1.1, g => { g.fillStyle = "#000"; g.fillRect(0, 0, 512, 288); }, 512);
   put(scr, I, 0, 1.85, bz - 0.18, 0);
-  // schermo: un'animazione a pixel che gira in loop finché non ci giochi
+  // schermo: la stessa scena del gioco, in loop, finché non ti siedi davanti al PC
+  const gm = { w: 640, h: 400 }; SCENA.init(gm);
   const sg = scr.material.map.image.getContext("2d");
-  let acc = 0, fr = 0;
+  let acc = 0;
   I.ticks.push((t, dt) => {
-    acc += dt; if (acc < 0.12) return; acc = 0; fr++;
-    drawAttract(sg, fr); scr.material.map.needsUpdate = true;
+    acc += dt; if (acc < 0.1) return; gm.t += acc; acc = 0;
+    sg.setTransform(1, 0, 0, 1, 0, 0); sg.fillStyle = "#000"; sg.fillRect(0, 0, 512, 296);
+    sg.setTransform(0.74, 0, 0, 0.74, (512 - 640 * 0.74) / 2, 0);
+    SCENA.draw(gm, sg); sg.setTransform(1, 0, 0, 1, 0, 0);
+    scr.material.map.needsUpdate = true;
   });
-  spot(I, { name: "PC", icon: "💻", x: 0, z: bz + 1.2, r: 2.4, run: () => openArcade(PIXEL_CATCH) });
+  spot(I, { name: "PC", icon: "💻", x: 0, z: bz + 1.2, r: 2.4, run: () => openArcade(SCENA) });
   I.welcome = "Sei passato attraverso il murale: c'è una stanza con un PC. Premi E sul PC per giocare.";
   return finishInterior(I);
 }
-// schermata di attesa del PC: pixel 16px su una griglia 32x18
-function drawAttract(g, fr) {
-  const C = 16;
-  for (let r = 0; r < 18; r++) { g.fillStyle = r < 9 ? "#2a1450" : r < 13 ? "#7a2c6e" : "#1d6fa5"; g.fillRect(0, r * C, 512, C); }
-  g.fillStyle = "#ffe74c"; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x * x + y * y <= 4) g.fillRect((24 + x) * C, (6 + y) * C, C, C);
-  const bx = (fr % 40) - 4, by = 13 + Math.round(Math.sin(fr * 0.6) * 2);     // la pallina che rimbalza
-  g.fillStyle = "#fff3b0"; g.fillRect(bx * C, by * C, C, C);
-  g.fillStyle = "#22e1ff"; g.fillRect((fr % 32) * C, 16 * C, 3 * C, C);            // il "cestino" a pixel
-  g.fillStyle = "#fff"; g.font = "bold 40px monospace"; g.textAlign = "center";
-  g.fillText("PIXEL CATCH", 256, 60);
-  if (Math.floor(fr / 5) % 2) { g.font = "bold 22px monospace"; g.fillStyle = "#ffe74c"; g.fillText("PREMI E", 256, 250); }
+// ---- la scena a pixel del PC: stile avventura, verbi in basso (come nello schermo di prova) ----
+const SCENA_VERBS = [["Dai", "Prendi", "Usa"], ["Apri", "Esamina", "Premi"], ["Chiudi", "Parla", "Tira"]];
+const SCENA_COLX = [14, 96, 214];
+// zone cliccabili, in pixel della scena (640 x 290)
+const SCENA_SPOTS = [
+  { x0: 120, x1: 200, y0: 96, y1: 196, name: "il pirata col cappello nero",
+    look: "Barba di tre giorni e un cappello che ha visto giorni migliori.",
+    talk: "Arrr! Hai l'aria di uno che non ha ancora pagato il conto." },
+  { x0: 200, x1: 270, y0: 96, y1: 196, name: "il pirata in verde",
+    look: "Sorride con un dente solo: gli altri li ha persi a carte.",
+    talk: "Ehi, marinaio! Stasera offro io... o forse no." },
+  { x0: 270, x1: 345, y0: 96, y1: 196, name: "il pirata col cappello scuro",
+    look: "Ha un occhio di vetro che ti segue dappertutto.",
+    talk: "Qui chi chiacchiera troppo finisce in mare." },
+  { x0: 380, x1: 480, y0: 120, y1: 215, name: "il camino", look: "Scoppietta allegro: fa caldo solo a guardarlo.",
+    use: { default: "Ti scaldi le mani: sei un tipo tranquillo." } },
+  { x0: 560, x1: 636, y0: 120, y1: 215, name: "la porta", look: "Una porta di legno con un oblò. Non porta ancora da nessuna parte.",
+    use: { default: "È chiusa: la scena è ancora in lavorazione." } },
+  { x0: 120, x1: 360, y0: 198, y1: 218, name: "il tavolo", look: "Boccali di birra e una mappa stracciata.",
+    use: { Prendi: "La mappa è troppo bagnata per essere presa.", default: "Ci appoggi il boccale. Nessuno ti guarda." } },
+  { x0: 496, x1: 536, y0: 184, y1: 280, name: "te stesso", look: "Un ragazzo con una sacca: speriamo nel meglio.",
+    talk: "Parli da solo: i pirati ti guardano storto." }
+];
+function scenaAnswer(verb, hs) {
+  if (verb === "Vai") return "Ci vai vicino, con calma.";
+  if (verb === "Esamina") return hs.look;
+  if (verb === "Parla") return hs.talk || "Non ti risponde nessuno.";
+  if (hs.use) return hs.use[verb] || hs.use.default;
+  return "Non succede niente.";
 }
-// il gioco del PC: prendi le conchiglie (bianche), schiva i sassi (rosa)
-const PIXEL_CATCH = {
-  id: "pixelcatch", name: "Pixel Catch", genre: "arcade", controls: "← → muovi · prendi le conchiglie",
-  init(G) { G.cols = Math.floor(G.w / 16); G.rows = Math.floor(G.h / 16); G.px = G.cols / 2; G.lives = 3; G.items = []; G.spawn = 0.5; },
-  update(G, dt) {
-    const lf = keys.ArrowLeft || keys.KeyA, rt = keys.ArrowRight || keys.KeyD;
-    G.px = Math.max(0, Math.min(G.cols - 3, G.px + ((rt ? 1 : 0) - (lf ? 1 : 0)) * 22 * dt));
-    G.spawn -= dt;
-    if (G.spawn <= 0) { G.items.push({ c: Math.floor(Math.random() * (G.cols - 1)), r: 0, bad: Math.random() < 0.3 }); G.spawn = Math.max(0.35, 0.8 - G.score * 0.02); }
-    const speed = 6 + G.score * 0.25;
-    G.items = G.items.filter(it => {
-      it.r += speed * dt;
-      if (it.r >= G.rows - 2 && it.r < G.rows - 1 && it.c >= Math.floor(G.px) - 1 && it.c <= Math.floor(G.px) + 2) {
-        if (it.bad) { G.lives--; if (G.lives <= 0) { G.over = true; G.overMsg = "Game over"; } } else G.score++;
-        return false;
+function scPx(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+let SCENA_BG = null;
+// sfondo statico della taverna, disegnato una volta sola
+function scenaBg() {
+  if (SCENA_BG) return SCENA_BG;
+  SCENA_BG = makeCanvas(640, 290, g => {
+    scPx(g, 0, 0, 640, 290, "#3d3030");
+    for (let row = 0; row < 9; row++) for (let i = -1; i < 22; i++) {
+      const x = i * 32 + (row % 2) * 16, y = 30 + row * 20;
+      scPx(g, x + 1, y + 1, 30, 18, ["#5b4b49", "#6a5a57", "#4f4040"][(i * 7 + row * 3 + 9) % 3]);
+    }
+    scPx(g, 0, 0, 640, 30, "#2b1a10");
+    for (let x = 0; x < 640; x += 80) scPx(g, x, 0, 14, 30, "#4a2e1a");
+    scPx(g, 0, 26, 640, 4, "#4a2e1a");
+    scPx(g, 0, 30, 40, 180, "#8c1d2c");
+    for (let x = 4; x < 40; x += 8) scPx(g, x, 30, 3, 180, "#5e1220");
+    scPx(g, 0, 28, 44, 4, "#d4af37");
+    scPx(g, 130, 50, 72, 64, "#d9c9a0");
+    scPx(g, 136, 56, 30, 24, "#2d6fb0"); scPx(g, 170, 56, 26, 24, "#3a8fd0");
+    scPx(g, 136, 84, 30, 24, "#245f99"); scPx(g, 170, 84, 26, 24, "#2d6fb0");
+    scPx(g, 166, 56, 4, 52, "#d9c9a0");
+    scPx(g, 300, 0, 4, 42, "#2a2a2a");
+    scPx(g, 248, 52, 104, 4, "#3a3a3a");
+    [262, 287, 312, 337].forEach(x => { scPx(g, x, 48, 6, 4, "#3a3a3a"); scPx(g, x + 1, 52, 4, 10, "#f0e6c8"); });
+    scPx(g, 372, 112, 136, 104, "#6b6360");
+    for (let x = 372; x < 508; x += 16) scPx(g, x + 1, 112, 14, 6, "#7d7472");
+    scPx(g, 400, 150, 80, 66, "#1a0c08");
+    scPx(g, 396, 210, 88, 6, "#4f4745");
+    scPx(g, 556, 112, 84, 106, "#e8dcc0");
+    scPx(g, 562, 118, 72, 100, "#6b3f22");
+    for (let x = 572; x < 630; x += 14) scPx(g, x, 118, 2, 100, "#55301a");
+    scPx(g, 590, 134, 22, 26, "#2a6fa0"); scPx(g, 590, 134, 22, 2, "#1a4a70");
+    scPx(g, 575, 180, 4, 10, "#d4af37");
+    scPx(g, 0, 216, 640, 74, "#7a4a2a");
+    for (let y = 226; y < 290; y += 10) scPx(g, 0, y, 640, 2, "#5e3820");
+    for (let k = 0; k < 14; k++) scPx(g, k * 48 + (k % 2) * 20, 216, 2, 74, "#5e3820");
+    scPx(g, 124, 216, 10, 60, "#6e4625"); scPx(g, 346, 216, 10, 60, "#6e4625");
+    scPx(g, 120, 198, 240, 18, "#9a6a3a"); scPx(g, 120, 214, 240, 4, "#6e4625");
+  });
+  return SCENA_BG;
+}
+// un pirata seduto dietro il tavolo: occhi che sbattono, boccale in mano
+function scPirate(g, x, t, i, coat, hat, plume) {
+  const blink = (t + i * 0.9) % 4 < 0.12;
+  scPx(g, x - 20, 150, 40, 48, coat);
+  scPx(g, x - 22, 160, 8, 26, coat); scPx(g, x + 14, 160, 8, 26, coat);
+  scPx(g, x - 11, 120, 22, 22, "#e0ac69");
+  scPx(g, x - 18, 110, 36, 6, hat); scPx(g, x - 11, 98, 22, 13, hat);
+  if (plume) scPx(g, x + 6, 90, 4, 10, plume);
+  if (blink) scPx(g, x - 6, 130, 4, 1, "#1b1b1b");
+  else { scPx(g, x - 6, 128, 3, 3, "#1b1b1b"); scPx(g, x + 3, 128, 3, 3, "#1b1b1b"); }
+  scPx(g, x - 4, 137, 8, 2, "#7a2e2e");
+  scPx(g, x + 18, 176, 10, 14, "#c9a227");
+  scPx(g, x + 18, 176, 10, 3, "#fff6df");
+}
+// il protagonista, in piedi davanti al camino
+function scHero(g, t) {
+  const b = Math.round(Math.sin(t * 2));
+  scPx(g, 500, 214 + b, 30, 50, "#f4f4f4");
+  scPx(g, 500, 240 + b, 30, 22, "#2b2b2b");
+  scPx(g, 504, 262, 10, 14, "#2b2b2b"); scPx(g, 520, 262, 10, 14, "#2b2b2b");
+  scPx(g, 504, 274, 12, 4, "#222"); scPx(g, 518, 274, 12, 4, "#222");
+  scPx(g, 508, 190 + b, 24, 24, "#c68642");
+  scPx(g, 506, 184 + b, 28, 8, "#1b1b1b");
+  scPx(g, 512, 198 + b, 3, 3, "#1b1b1b"); scPx(g, 523, 198 + b, 3, 3, "#1b1b1b");
+}
+// va a capo una frase per stare nella larghezza della scena
+function scWrap(g, text, maxW) {
+  const out = []; let line = "";
+  for (const w of text.split(" ")) {
+    const t = line ? line + " " + w : w;
+    if (line && g.measureText(t).width > maxW) { out.push(line); line = w; } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+const SCENA = {
+  id: "scena", name: "La taverna", genre: "avventura", controls: "clic su un verbo, poi su un oggetto",
+  init(G) { G.t = 0; G.verb = null; G.sentence = "Scegli un verbo, poi un oggetto."; G.say = ""; G.sayT = 0; },
+  update(G, dt, inp) {
+    G.t += dt;
+    if (G.sayT > 0 && (G.sayT -= dt) <= 0) G.say = "";
+    for (const tp of inp.taps || []) {
+      if (tp.y >= 290) {
+        const r = Math.floor((tp.y - 313) / 25), c = tp.x < 90 ? 0 : tp.x < 205 ? 1 : tp.x < 330 ? 2 : -1;
+        if (r >= 0 && r < 3 && c >= 0) { G.verb = SCENA_VERBS[r][c]; G.sentence = G.verb + " ..."; }
+        continue;
       }
-      return it.r < G.rows;
-    });
+      const hs = SCENA_SPOTS.find(s => tp.x >= s.x0 && tp.x < s.x1 && tp.y >= s.y0 && tp.y < s.y1);
+      if (!hs) continue;
+      const verb = G.verb || "Vai";
+      G.sentence = `${verb} ${hs.name}`;
+      G.say = scenaAnswer(verb, hs); G.sayT = 4.5; G.verb = null;
+    }
   },
   draw(G, g) {
-    const C = 16;
-    for (let r = 0; r < G.rows; r++) { g.fillStyle = r < 9 ? "#2a1450" : r < 16 ? "#7a2c6e" : "#1d6fa5"; g.fillRect(0, r * C, G.w, C); }
-    g.fillStyle = "#ffe74c"; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x * x + y * y <= 4) g.fillRect((32 + x) * C, (5 + y) * C, C, C);
-    for (const it of G.items) { g.fillStyle = it.bad ? "#ff4fa3" : "#fff3b0"; g.fillRect(it.c * C + 2, Math.floor(it.r) * C + 2, C - 4, C - 4); }
-    const px = Math.round(G.px) * C;
-    g.fillStyle = "#22e1ff"; g.fillRect(px, (G.rows - 2) * C, 3 * C, C); g.fillRect(px + C, (G.rows - 3) * C, C, C);
-    hudText(g, `Punti ${G.score}`, 12, 20, 16, "#fff");
-    hudText(g, `Vite ${G.lives}`, G.w - 12, 20, 16, "#fff", "right");
+    const t = G.t;
+    g.drawImage(scenaBg(), 0, 0);
+    // fiammelle delle candele del lampadario
+    [262, 287, 312, 337].forEach((x, i) => {
+      const h = 6 + Math.round(Math.sin(t * 13 + i * 2.1) * 1.5 + Math.sin(t * 7 + i));
+      scPx(g, x + 1, 48 - h, 4, h, "#ffb020"); scPx(g, x + 2, 48 - h + 2, 2, Math.max(1, h - 3), "#fff2a0");
+    });
+    // fuoco del camino
+    for (let i = 0; i < 20; i++) {
+      const x = 404 + i * 4, h = Math.round((16 + 20 * Math.abs(Math.sin(t * 6 + i * 2.3))) / 4) * 4;
+      for (let y = 210 - h; y < 210; y += 4) {
+        const k = (210 - y) / h;
+        scPx(g, x, y, 4, 4, k < 0.4 ? "#ff4a1c" : k < 0.75 ? "#ff9a20" : "#ffe27a");
+      }
+    }
+    scPirate(g, 170, t, 0, "#2a4fa0", "#1b1b1b", null);
+    scPirate(g, 240, t, 1, "#2e8b57", "#1b1b1b", "#c0392b");
+    scPirate(g, 310, t, 2, "#2a2a2a", "#5a1f1f", null);
+    scHero(g, t);
+    // pannello dei verbi
+    g.fillStyle = "#170b26"; g.fillRect(0, 290, 640, 110);
+    g.fillStyle = "#6b2a6b"; g.fillRect(0, 290, 640, 2);
+    g.textBaseline = "middle"; g.textAlign = "left";
+    g.font = "bold 16px 'Courier New', monospace";
+    g.fillStyle = "#ffb3ff"; g.fillText(G.sentence, 14, 302);
+    SCENA_VERBS.forEach((row, r) => row.forEach((v, c) => { g.fillStyle = G.verb === v ? "#ffffff" : "#ff9be0"; g.fillText(v, SCENA_COLX[c], 326 + r * 25); }));
+    if (G.say) {
+      g.font = "bold 15px 'Courier New', monospace"; g.textAlign = "center";
+      scWrap(g, G.say, 600).forEach((ln, i) => {
+        g.fillStyle = "#000"; g.fillText(ln, 322, 246 + i * 18);
+        g.fillStyle = "#fff6c8"; g.fillText(ln, 320, 244 + i * 18);
+      });
+    }
   }
 };
 function enterPortal() {
