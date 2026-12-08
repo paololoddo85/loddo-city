@@ -114,8 +114,9 @@
 
   /* ---- telefono ---- */
   #quick { position: fixed; right: 12px; bottom: 74px; display: flex; gap: 8px; }
-  #phoneBtn, #bagBtn, #menuBtn { padding: 8px 14px; border-radius: 999px; font: 700 14px Poppins, sans-serif;
+  #phoneBtn, #bagBtn, #menuBtn, #fpBtn { padding: 8px 14px; border-radius: 999px; font: 700 14px Poppins, sans-serif;
     color: #fff; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  #fpBtn.on { background: rgba(255, 255, 255, .28); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .9), 0 8px 26px rgba(20, 10, 50, .28); }
   #phoneBtn .badge { background: var(--pink); border-radius: 999px; padding: 0 7px; font-size: 12px; }
   #phoneBtn .badge:empty { display: none; }
   #phone { position: fixed; right: 18px; bottom: 120px; width: 290px; height: 560px; max-height: calc(100vh - 138px); z-index: 6;
@@ -241,7 +242,8 @@
 </div>
 <div id="help" class="card"><kbd>WASD</kbd>/<kbd>Frecce</kbd> muovi · <kbd>Shift</kbd> corri · Trascina: ruota · Rotella: zoom · <kbd>E</kbd> entra / usa / raccogli / guida · <kbd>Z</kbd> zaino · <kbd>Esc</kbd> chiudi <button id="rulesBtn" title="Regole (H)">? Regole</button> <span class="ver gameVer"></span></div>
 <div id="speedo" class="card hidden"></div>
-<div id="quick"><button id="bagBtn" class="card" title="Zaino (Z)">🎒 Zaino <span id="bagCount"></span></button>
+<div id="quick"><button id="fpBtn" class="card" title="Vista in prima persona (V)" aria-pressed="false">👁 Prima persona</button>
+<button id="bagBtn" class="card" title="Zaino (Z)">🎒 Zaino <span id="bagCount"></span></button>
 <button id="menuBtn" class="card" title="Menu partita: salva o carica">🗂 Menu</button>
 <button id="phoneBtn" class="card" title="Telefono (P)">📱 <span id="phoneLbl">Telefono</span> <span class="badge" id="phoneBadge"></span></button></div>
 <div id="bag" class="box card hidden"><h2 id="bagTitle"></h2><div id="bagGrid"></div><div id="bagInfo"></div><button class="close" id="bagClose">Chiudi (Z)</button></div>
@@ -282,6 +284,7 @@
           <span>Trascina il mouse</span><span>ruota la visuale</span>
           <span>Rotella</span><span>zoom</span>
           <span><kbd>Esc</kbd></span><span>chiudi un menu</span>
+          <span><kbd>V</kbd></span><span>vista in prima persona (a piedi e in macchina), o il bottone 👁</span>
           <span><kbd>Z</kbd></span><span>apri lo zaino</span>
           <span><kbd>P</kbd></span><span>apri il telefono (se ce l'hai)</span>
           <span><kbd>G</kbd></span><span>salva o carica la partita (3 slot)</span>
@@ -355,8 +358,10 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.31.0</b> · Nuovo bottone <b>👁 Prima persona</b> (o tasto <b>V</b>): vedi la città con gli occhi del personaggio, sia a piedi sia al volante. Il bottone torna a <b>🎥 Terza persona</b>. Su barche e da seduti resta la visuale normale.</p>
         <p><b>1.30.0</b> · Le missioni del poliziotto cambiano a ogni turno: due compiti scelti a caso tra fermare un'auto che passa col rosso, multare un'auto in sosta, sgomberare un incidente e dirigere il traffico (da premere più volte), più sempre l'inseguimento del borseggiatore. Le auto non spariscono più: quando il compito è finito ripartono e tornano nel traffico.</p>
         <p><b>1.30.0</b> · Ambientazione su un'isola: Miami Beach è circondata dal mare su tutti i lati, e il bordo della mappa è davvero mare. Se ci sbatti contro, il gioco te lo ricorda. L'unica via per lasciare l'isola è l'aeroporto.</p>
+        <p><b>1.30.0</b> · Nuovo cimitero di Miami, in fondo a Collins Ave, fuori città: muro di cinta con cancello, lapidi, cipressi e un mausoleo. Premi E vicino al cancello per passeggiare tra le tombe, portare un fiore, meditare o cercare la lapide più strana.</p>
         <p><b>1.29.1</b> · Il borseggiatore catturato non lascia più la scritta del fumetto in aria.</p>
         <p><b>1.29.0</b> · Il cibo e le bibite comprati si mangiano davvero: premi Z, scegli il cibo e il personaggio lo porta alla bocca, boccone per boccone o a sorsi, come al Mac Donald e da Sakura Sushi. Vale anche per il cibo del frigo di casa.</p>
         <p><b>1.28.0</b> · Un murale tramonto vicino a Casa nasconde una stanza: ci passi attraverso, senza porta, premendo verso la parete. Dentro c'è un PC: premi E per giocare a Pixel Catch.</p>
@@ -426,7 +431,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.30.0",GAME_DATE = "8 dicembre 2026";
+const GAME_VERSION = "1.31.0",GAME_DATE = "8 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1911,6 +1916,63 @@ for (let i = 0; i < 12; i++) {
   add(B(1.0, 0.03, 2.3), pick(UMB), x, 0.05, z - 1.3).userData.noCast = true;
   const sp = { x, z, ry: 0, lie: true, dwell: [25, 60], say: "Vado in spiaggia a prendere il sole!", at: "Shhh... mi sto abbronzando! 😎" };
   STANDS.push(sp); if (Math.abs(z) < 70) PARK_SPOTS.push(sp);
+}
+
+// ---- cimitero fuori città, in fondo a Collins Ave: muro di cinta con cancello, lapidi, croci, cipressi e un mausoleo ----
+// Usa solo valori fissi (niente rnd): il resto della città resta com'era.
+batch("headstone", mergeGeos([[B(0.9, 1.0, 0.18), m4(0, 0.5, 0)], [B(1.1, 0.12, 0.4), m4(0, 0.06, 0)]]), flatMat({ roughness: 0.9 }));
+batch("cross", mergeGeos([[B(0.22, 1.3, 0.22), m4(0, 0.65, 0)], [B(0.7, 0.22, 0.22), m4(0, 1.0, 0)]]), flatMat({ roughness: 0.9 }));
+batch("slab", mergeGeos([[B(1.3, 0.25, 2.0), m4(0, 0.12, 0)]]), flatMat({ roughness: 0.9 }));
+{
+  const pl = places.find(p => p.kind === "cemetery");
+  const x0 = pl.x - pl.w / 2, x1 = pl.x + pl.w / 2, z0 = pl.z - pl.d / 2, z1 = pl.z + pl.d / 2;
+  const wallCol = 0xd9cdb8, capCol = 0xb8ab94;
+  // la terra finisce a z -250: qui c'è un piazzale di cemento che sporge nel mare, con sopra il cimitero
+  floorRect(pl.x - 20, pl.x + 38, z0 - 12, -249, new THREE.MeshStandardMaterial({ map: texFrom(concreteCv, 20, 12), roughness: 0.95 }), 0.12);
+  floorRect(x0, x1, z0, z1, lawnMat(pl.w, pl.d), 0.14);                      // prato
+  floorRect(pl.x - 2, pl.x + 2, z0 + 1, z1, M(0xd8cbb0, { roughness: 1 }), 0.15); // vialetto dal cancello al mausoleo
+  const wall = (cx, cz, w, d) => {
+    add(B(w, 1.5, d), wallCol, cx, 0.75, cz); add(B(w + 0.1, 0.12, d + 0.1), capCol, cx, 1.56, cz);
+    solids.push({ x: cx, z: cz, w, d, h: 1.6 });
+  };
+  wall(pl.x, z0 + 0.3, pl.w, 0.6);            // muro di fondo
+  wall(x0 + 0.3, pl.z, 0.6, pl.d);            // muro ovest
+  wall(x1 - 0.3, pl.z, 0.6, pl.d);            // muro est
+  wall(x0 + 8, z1 - 0.3, 16, 0.6);            // muro sud, a sinistra del cancello
+  wall(x1 - 8, z1 - 0.3, 16, 0.6);            // muro sud, a destra del cancello
+  for (const px of [pl.x - 4, pl.x + 4]) {    // pilastri del cancello (passaggio di 8)
+    add(B(1.0, 2.4, 1.0), capCol, px, 1.2, z1 - 0.3); solids.push({ x: px, z: z1 - 0.3, w: 1.0, d: 1.0, h: 2.4 });
+  }
+  // cipressi agli angoli
+  for (const [x, z] of [[x0 + 1.5, z0 + 1.5], [x1 - 1.5, z0 + 1.5], [x0 + 1.5, z1 - 1.5], [x1 - 1.5, z1 - 1.5]]) {
+    add(new THREE.CylinderGeometry(0.12, 0.16, 0.6, 6), 0x6b4f35, x, 0.3, z);
+    add(new THREE.ConeGeometry(0.95, 5.2, 7), 0x2f5d3a, x, 3.2, z);
+    obstacles.push({ x, z, r: 0.4 });
+  }
+  // lapidi, tombe a croce e lastre, su file ai due lati del vialetto
+  const STONE = [0xe8e4dc, 0xd4cfc4, 0xc9c2b4, 0xf1ece2, 0xb9b7b2];
+  const FLOW = [0xff4fa3, 0xffffff, 0xffd23f, 0xb388ff, 0xe63946];
+  const GRAVE_X = [-25.5, -22, -18.5, -15, -5, -1.5, 2, 5.5];   // colonne: 4 a sinistra e 4 a destra del vialetto (x -12..-8)
+  for (let ci = 0; ci < GRAVE_X.length; ci++) for (let ri = 0; ri < 5; ri++) {
+    const gx = GRAVE_X[ci];
+    const gz = z0 + 4 + ri * 5;
+    const v = (ci * 5 + ri * 3) % 7;      // mescola tombe a croce, lastre e lapidi senza usare rnd
+    const c = STONE[(ci + ri) % STONE.length];
+    if (v === 0) { put1("cross", m4(gx, 0, gz, 0, 0, 0), c); }
+    else if (v === 1 || v === 2) { put1("slab", m4(gx, 0, gz, 0, 0, 0), c); }
+    else put1("headstone", m4(gx, 0, gz, 0, 0, 0), c);
+    if (v !== 1) put1("flower", m4(gx + 0.35, 0.12, gz + 0.8, 0, 0, 0), FLOW[(ci * 2 + ri) % FLOW.length]);
+    obstacles.push({ x: gx, z: gz, r: 0.55 });
+  }
+  // mausoleo in fondo, con la croce sul tetto
+  const mx = pl.x, mz = z0 + 4.5;
+  add(B(6, 3.2, 4), 0xe9e2d3, mx, 1.6, mz);
+  add(B(6.5, 0.5, 4.5), 0x6d5f73, mx, 3.45, mz);
+  add(B(1.4, 2.0, 0.1), 0x2b2b33, mx, 1.0, mz + 2.03);
+  add(B(0.25, 1.4, 0.25), 0xb8ab94, mx, 4.4, mz); add(B(0.8, 0.25, 0.25), 0xb8ab94, mx, 4.5, mz);
+  solids.push({ x: mx, z: mz, w: 6, d: 4, h: 5 });
+  // un visitatore in nero, fermo sul vialetto
+  idler(pl.x, z0 + 17, 0, { shirt: 0x222222, pants: 0x1b1b1b, hair: 0x1a1a1a, skin: 0xe0ac69, shoes: 0x111111 });
 }
 
 // costruisce tutti gli oggetti ripetuti
@@ -3892,10 +3954,25 @@ addEventListener("pointerup", () => { dragging = false; });
 addEventListener("pointermove", e => {
   if (!dragging) return;
   yaw -= (e.clientX - lastX) * 0.008;
-  pitch = Math.min(1.2, Math.max(0.06, pitch + (e.clientY - lastY) * 0.005));
+  pitch = Math.min(1.2, Math.max(firstPerson ? -1.2 : 0.06, pitch + (e.clientY - lastY) * 0.005));   // in prima persona si può guardare anche in alto
   lastX = e.clientX; lastY = e.clientY;
 });
 canvas.addEventListener("wheel", e => { dist = Math.min(40, Math.max(6, dist + e.deltaY * 0.01)); }, { passive: true });
+
+// ================= VISTA IN PRIMA PERSONA =================
+// a piedi o in macchina la camera sta negli occhi; la direzione resta quella di trascinamento del mouse
+let firstPerson = false;
+function toggleFirstPerson() {
+  firstPerson = !firstPerson;
+  if (firstPerson) pitch = 0.04;                 // si parte guardando dritto davanti
+  else pitch = Math.max(0.06, pitch);
+  snapCam = true;
+  const b = document.getElementById("fpBtn");
+  b.textContent = firstPerson ? "🎥 Terza persona" : "👁 Prima persona";
+  b.classList.toggle("on", firstPerson);
+  b.setAttribute("aria-pressed", String(firstPerson));
+}
+document.getElementById("fpBtn").addEventListener("click", toggleFirstPerson);
 
 // ================= COLLISIONI =================
 // chi sbatte contro il bordo dell'isola (cioè contro il mare) riceve un avviso, non più di una volta ogni 10 secondi
@@ -3936,6 +4013,7 @@ addEventListener("keydown", e => {
   if (e.code === "KeyH" && !e.repeat) { openRules(); return; }
   if (e.code === "KeyG" && !e.repeat && !dialogOpen && panel.classList.contains("hidden") && !phoneOpen && !arcadeOpen) { openSaves("save"); return; }
   if (e.code === "KeyP" && !e.repeat && !dialogOpen && panel.classList.contains("hidden")) { togglePhone(); return; }
+  if (e.code === "KeyV" && !e.repeat && !dialogOpen && panel.classList.contains("hidden") && !phoneOpen && !arcadeOpen) { toggleFirstPerson(); return; }
   if (e.code === "Escape") { if (dialogOpen) closeDialog(); else if (!panel.classList.contains("hidden")) closePanel(); }
   if (e.code === "KeyE" && !e.repeat) interact();
   if (sitting && !paused && ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) standUp();
@@ -4383,6 +4461,7 @@ function exitCar() {
   document.getElementById("speedo").classList.add("hidden");
   player.visible = true;
   player.position.set(free[0], 0, free[1]);
+  c.g.visible = true;   // in prima persona in auto il muso dell'auto è nascosto: lo rimostriamo
   log("Sei sceso dalla macchina. La lasci parcheggiata qui.");
 }
 // controlla solo il lato verso cui ti muovi: così, se tocchi un muro col muso, puoi sempre fare retromarcia
@@ -4930,22 +5009,38 @@ function update(dt) {
   else world.ticks.forEach(f => f(elapsed, dt));
   clouds.forEach(c => { c.position.z += dt * 2.5; if (c.position.z > 700) c.position.z = -700; });
 
-  if (sitting) camTarget.set(player.position.x, 1.3, player.position.z);
-  else camTarget.set(player.position.x, player.position.y + 1.7, player.position.z);
-  // la camera si avvicina se un edificio si mette tra lei e il giocatore
+  // a piedi o in macchina (non da seduti né in barca) la vista è in prima persona
+  const fpOn = firstPerson && !sitting && !player.onBoat && !sailing;
+  player.visible = !driving && !fpOn;
+  if (driving) driving.g.visible = !fpOn;
   const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
-  let d = dist;
-  const R = world.room;
-  for (let s = 1; s <= dist; s += 0.5) {
-    const x = camTarget.x + dx * s, y = camTarget.y + dy * s, z = camTarget.z + dz * s;
-    // negli interni i muri sono a una faccia: la camera li attraversa (vista "casa di bambola"), ma resta sotto il soffitto
-    if (R && y > R.h - 0.35) { d = Math.max(1.2, s - 0.6); break; }
-    if (world.solids.some(o => y < o.h && Math.abs(x - o.x) < o.w / 2 + 0.6 && Math.abs(z - o.z) < o.d / 2 + 0.6)) { d = Math.max(2.5, s - 0.8); break; }
+  if (fpOn) {
+    // occhi del personaggio, o posto di guida (un po' avanti, verso il parabrezza)
+    if (driving) {
+      const a = driving.heading;
+      camWanted.set(player.position.x + Math.cos(a) * 0.25, 1.2, player.position.z - Math.sin(a) * 0.25);
+    } else camWanted.set(player.position.x, player.position.y + 1.6, player.position.z);
+    camTarget.set(camWanted.x - dx * 10, camWanted.y - dy * 10, camWanted.z - dz * 10);
+    camera.position.copy(camWanted);
+    camera.lookAt(camTarget);
+  } else {
+    if (sitting) camTarget.set(player.position.x, 1.3, player.position.z);
+    else camTarget.set(player.position.x, player.position.y + 1.7, player.position.z);
+    // la camera si avvicina se un edificio si mette tra lei e il giocatore
+    let d = dist;
+    const R = world.room;
+    for (let s = 1; s <= dist; s += 0.5) {
+      const x = camTarget.x + dx * s, y = camTarget.y + dy * s, z = camTarget.z + dz * s;
+      // negli interni i muri sono a una faccia: la camera li attraversa (vista "casa di bambola"), ma resta sotto il soffitto
+      if (R && y > R.h - 0.35) { d = Math.max(1.2, s - 0.6); break; }
+      if (world.solids.some(o => y < o.h && Math.abs(x - o.x) < o.w / 2 + 0.6 && Math.abs(z - o.z) < o.d / 2 + 0.6)) { d = Math.max(2.5, s - 0.8); break; }
+    }
+    camWanted.set(camTarget.x + dx * d, camTarget.y + dy * d, camTarget.z + dz * d);
+    if (snapCam) { camera.position.copy(camWanted); snapCam = false; }
+    else camera.position.lerp(camWanted, 1 - Math.exp(-dt * 10));
+    camera.lookAt(camTarget);
   }
-  camWanted.set(camTarget.x + dx * d, camTarget.y + dy * d, camTarget.z + dz * d);
-  if (snapCam) { camera.position.copy(camWanted); snapCam = false; }
-  else camera.position.lerp(camWanted, 1 - Math.exp(-dt * 10));
-  camera.lookAt(camTarget);
+  snapCam = false;
   sky.position.copy(camera.position);
   sun.position.copy(player.position).addScaledVector(SUN_DIR, 220);
   sun.target.position.copy(player.position);

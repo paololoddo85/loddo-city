@@ -1,6 +1,6 @@
 # Loddo City
 
-Gioco open world in terza persona ambientato in una South Beach in stile Miami: Ocean Drive art déco, palme, spiaggia e oceano.
+Gioco open world in terza persona ambientato su un'isola, Miami Beach: una South Beach in stile Miami con Ocean Drive art déco, palme, spiaggia e oceano. Il mare circonda l'isola da tutti i lati: l'unica via per lasciarla è l'aeroporto, con un volo.
 
 Gioca qui: https://paololoddo85.github.io/loddo-city/
 
