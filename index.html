@@ -355,6 +355,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.29.1</b> · Il borseggiatore catturato non lascia più la scritta del fumetto in aria.</p>
         <p><b>1.29.0</b> · Il cibo e le bibite comprati si mangiano davvero: premi Z, scegli il cibo e il personaggio lo porta alla bocca, boccone per boccone o a sorsi, come al Mac Donald e da Sakura Sushi. Vale anche per il cibo del frigo di casa.</p>
         <p><b>1.28.0</b> · Un murale tramonto vicino a Casa nasconde una stanza: ci passi attraverso, senza porta, premendo verso la parete. Dentro c'è un PC: premi E per giocare a Pixel Catch.</p>
         <p><b>1.27.2</b> ·Correzione: se con la barca andavi oltre il bordo del mare e ti tuffavi (o caricavi una partita salvata lì), restavi bloccato in acqua senza poter tornare. Ora la barca si ferma prima del bordo e in acqua ti riporti sempre dentro il mare.</p>
@@ -423,7 +424,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.29.0",GAME_DATE = "8 dicembre 2026";
+const GAME_VERSION = "1.29.1",GAME_DATE = "8 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -4542,6 +4543,7 @@ function removeProp(o) {
   const list = o.axis ? cars : peds, i = list.indexOf(o);
   if (i >= 0) list.splice(i, 1);
   scene.remove(o.g);
+  if (o.bubble) { scene.remove(o.bubble); if (o.bubble.material.map) o.bubble.material.map.dispose(); o.bubble.material.dispose(); o.bubble = null; }
   patrolProps = patrolProps.filter(x => x !== o);
 }
 // punto della tappa: fisso, oppure segue qualcuno (il borseggiatore che scappa)
