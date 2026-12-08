@@ -2313,7 +2313,7 @@ function buildStudio() {
   I.welcome = "Sei passato attraverso il murale: c'è una stanza con un PC. Premi E sul PC per giocare.";
   return finishInterior(I);
 }
-// ---- la scena a pixel del PC: stile avventura, verbi in basso (come nello schermo di prova) ----
+// ---- la scena a pixel del PC: taverna in stile avventura 16-bit, verbi in basso ----
 const SCENA_VERBS = [["Dai", "Prendi", "Usa"], ["Apri", "Esamina", "Premi"], ["Chiudi", "Parla", "Tira"]];
 const SCENA_COLX = [14, 96, 214];
 // zone cliccabili, in pixel della scena (640 x 290)
@@ -2343,71 +2343,193 @@ function scenaAnswer(verb, hs) {
   if (hs.use) return hs.use[verb] || hs.use.default;
   return "Non succede niente.";
 }
+
+// ---- utilità per la grafica a pixel ----
+const SC_OUT = "#140c10";                    // contorno scuro dei personaggi
+const SC_BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 function scPx(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+// numero pseudo-casuale fisso per una cella: la texture resta uguale a ogni frame
+function scHash(x, y) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function scHex(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+// miscela due colori esadecimali (f = 0 → a, f = 1 → b)
+function scMix(a, b, f) {
+  const A = scHex(a), B = scHex(b);
+  return `rgb(${Math.round(A[0] + (B[0] - A[0]) * f)},${Math.round(A[1] + (B[1] - A[1]) * f)},${Math.round(A[2] + (B[2] - A[2]) * f)})`;
+}
+// blocco di pietra: bordi chiari in alto, ombra in basso, granelli
+function scStone(g, x, y, w, h, base, seed) {
+  if (w <= 0) return;
+  const k = scHash(x, seed);
+  scPx(g, x, y, w, h, scMix(base, k < 0.5 ? "#000000" : "#ffffff", 0.06 + k * 0.1));
+  scPx(g, x, y, w, 2, scMix(base, "#ffffff", 0.28));
+  scPx(g, x, y + h - 2, w, 2, scMix(base, "#000000", 0.38));
+  scPx(g, x + w - 2, y, 2, h, scMix(base, "#000000", 0.22));
+  for (let i = 0; i < (w * h) / 60; i++) {
+    const sx = x + 2 + Math.floor(scHash(x + i * 7, seed + i) * (w - 4));
+    const sy = y + 4 + Math.floor(scHash(y + i * 13, seed) * (h - 6));
+    scPx(g, sx, sy, 2, 2, scHash(sx, sy + 3) < 0.5 ? scMix(base, "#000000", 0.45) : scMix(base, "#ffffff", 0.15));
+  }
+}
+// asse di legno: venature orizzontali e bordo scuro
+function scWood(g, x, y, w, h, base, dark) {
+  scPx(g, x, y, w, h, base);
+  for (let yy = y + 3; yy < y + h - 2; yy += 4) scPx(g, x + 1, yy, w - 2, 1, scHash(x, yy) < 0.5 ? dark : scMix(base, "#ffffff", 0.1));
+  scPx(g, x, y, w, 1, scMix(base, "#ffffff", 0.3));
+  scPx(g, x, y + h - 2, w, 2, scMix(base, "#000000", 0.35));
+}
+// rettangolo con contorno scuro e ombra sul lato destro
+function scBox(g, x, y, w, h, c, shade) {
+  scPx(g, x - 2, y - 2, w + 4, h + 4, SC_OUT);
+  scPx(g, x, y, w, h, c);
+  if (shade) scPx(g, x + w - Math.round(w * 0.3), y, Math.round(w * 0.3), h, shade);
+}
+
 let SCENA_BG = null;
-// sfondo statico della taverna, disegnato una volta sola
+// sfondo della taverna: disegnato una volta sola, con luce calda del camino a dithering
 function scenaBg() {
   if (SCENA_BG) return SCENA_BG;
   SCENA_BG = makeCanvas(640, 290, g => {
-    scPx(g, 0, 0, 640, 290, "#3d3030");
+    scPx(g, 0, 0, 640, 290, "#2c1d22");
+    // muro di pietra a blocchi sfalsati
     for (let row = 0; row < 9; row++) for (let i = -1; i < 22; i++) {
       const x = i * 32 + (row % 2) * 16, y = 30 + row * 20;
-      scPx(g, x + 1, y + 1, 30, 18, ["#5b4b49", "#6a5a57", "#4f4040"][(i * 7 + row * 3 + 9) % 3]);
+      const x0 = Math.max(0, x), w = Math.min(640, x + 32) - x0;
+      scStone(g, x0, y, w, 20, ["#6a5b58", "#5b4b49", "#7a6a64"][(i * 7 + row * 3 + 9 + 3) % 3], row * 9 + i + 2);
     }
-    scPx(g, 0, 0, 640, 30, "#2b1a10");
-    for (let x = 0; x < 640; x += 80) scPx(g, x, 0, 14, 30, "#4a2e1a");
-    scPx(g, 0, 26, 640, 4, "#4a2e1a");
-    scPx(g, 0, 30, 40, 180, "#8c1d2c");
-    for (let x = 4; x < 40; x += 8) scPx(g, x, 30, 3, 180, "#5e1220");
-    scPx(g, 0, 28, 44, 4, "#d4af37");
-    scPx(g, 130, 50, 72, 64, "#d9c9a0");
-    scPx(g, 136, 56, 30, 24, "#2d6fb0"); scPx(g, 170, 56, 26, 24, "#3a8fd0");
-    scPx(g, 136, 84, 30, 24, "#245f99"); scPx(g, 170, 84, 26, 24, "#2d6fb0");
-    scPx(g, 166, 56, 4, 52, "#d9c9a0");
-    scPx(g, 300, 0, 4, 42, "#2a2a2a");
-    scPx(g, 248, 52, 104, 4, "#3a3a3a");
-    [262, 287, 312, 337].forEach(x => { scPx(g, x, 48, 6, 4, "#3a3a3a"); scPx(g, x + 1, 52, 4, 10, "#f0e6c8"); });
-    scPx(g, 372, 112, 136, 104, "#6b6360");
-    for (let x = 372; x < 508; x += 16) scPx(g, x + 1, 112, 14, 6, "#7d7472");
-    scPx(g, 400, 150, 80, 66, "#1a0c08");
-    scPx(g, 396, 210, 88, 6, "#4f4745");
-    scPx(g, 556, 112, 84, 106, "#e8dcc0");
-    scPx(g, 562, 118, 72, 100, "#6b3f22");
-    for (let x = 572; x < 630; x += 14) scPx(g, x, 118, 2, 100, "#55301a");
-    scPx(g, 590, 134, 22, 26, "#2a6fa0"); scPx(g, 590, 134, 22, 2, "#1a4a70");
-    scPx(g, 575, 180, 4, 10, "#d4af37");
-    scPx(g, 0, 216, 640, 74, "#7a4a2a");
-    for (let y = 226; y < 290; y += 10) scPx(g, 0, y, 640, 2, "#5e3820");
-    for (let k = 0; k < 14; k++) scPx(g, k * 48 + (k % 2) * 20, 216, 2, 74, "#5e3820");
-    scPx(g, 124, 216, 10, 60, "#6e4625"); scPx(g, 346, 216, 10, 60, "#6e4625");
-    scPx(g, 120, 198, 240, 18, "#9a6a3a"); scPx(g, 120, 214, 240, 4, "#6e4625");
+    // soffitto di legno con travi scure
+    for (let x = 0; x < 640; x += 80) scWood(g, x, 0, 80, 30, "#4a2c18", "#2e1a0e");
+    for (let x = 0; x < 640; x += 80) scWood(g, x, 0, 12, 30, "#2a170c", "#1a0e06");
+    // tenda rossa a pieghe, con bastone dorato
+    for (let x = 0; x < 46; x += 2) scPx(g, x, 30, 2, 180, scMix("#5e1220", "#b02a3c", 0.5 + 0.5 * Math.sin(x * 0.8)));
+    scPx(g, 0, 200, 46, 6, "#d4af37");
+    scPx(g, 0, 26, 46, 4, "#8a6a1a"); scPx(g, 0, 28, 46, 2, "#f0d060");
+    // finestra con il mare e un raggio di luce
+    scPx(g, 128, 48, 76, 68, "#2a1a10");
+    scPx(g, 132, 52, 68, 60, "#f0e6c8");
+    for (let y = 56; y < 108; y += 2) for (let x = 136; x < 196; x += 2) {
+      const f = (y - 56) / 52;
+      scPx(g, x, y, 2, 2, ((x + y) >> 1) % 2 ? scMix("#3f8fd6", "#9fe0ff", f) : scMix("#2a6fb0", "#6ad0ff", f));
+    }
+    scPx(g, 164, 56, 4, 52, "#f0e6c8"); scPx(g, 136, 80, 60, 4, "#f0e6c8");
+    g.fillStyle = "rgba(255,250,220,0.10)";
+    g.beginPath(); g.moveTo(132, 120); g.lineTo(200, 120); g.lineTo(290, 290); g.lineTo(110, 290); g.closePath(); g.fill();
+    // lampadario di ferro con candele
+    scPx(g, 298, 0, 4, 40, "#1d1d22"); scPx(g, 299, 0, 1, 40, "#5a5a66");
+    scPx(g, 246, 52, 108, 4, "#2a2a30"); scPx(g, 246, 52, 108, 1, "#6a6a78");
+    [262, 287, 312, 337].forEach(x => { scPx(g, x, 48, 8, 6, "#2a2a30"); scPx(g, x + 1, 40, 6, 8, "#f0e6c8"); scPx(g, x + 1, 40, 2, 8, "#ffffff"); });
+    // camino in pietra
+    for (let row = 0; row < 8; row++) for (let i = 0; i < 7; i++) scStone(g, 368 + i * 18 + (row % 2) * 9, 110 + row * 14, 18, 14, "#7d7472", row * 7 + i + 3);
+    g.fillStyle = "#1a0c08";
+    g.beginPath(); g.arc(440, 156, 40, Math.PI, 0); g.fill();
+    scPx(g, 400, 156, 80, 56, "#1a0c08");
+    scPx(g, 392, 208, 96, 8, "#55504e"); scPx(g, 392, 208, 96, 2, "#8a8380");
+    // porta di legno con oblò
+    scPx(g, 554, 110, 86, 108, "#3a2414");
+    for (let x = 560; x < 632; x += 18) scWood(g, x, 116, 18, 100, "#7a4a2a", "#4e2c16");
+    scPx(g, 586, 130, 28, 30, "#2a1a10"); scPx(g, 588, 132, 24, 26, "#1a3a5a");
+    for (let y = 134; y < 156; y += 2) for (let x = 590; x < 610; x += 2) scPx(g, x, y, 2, 2, ((x + y) >> 1) % 2 ? "#2a6fa0" : "#4aa0d0");
+    scPx(g, 576, 178, 4, 10, "#e0b040");
+    scPx(g, 556, 214, 82, 4, "#4a3020");
+    // pavimento a assi
+    for (let row = 0; row < 5; row++) for (let k = -1; k < 7; k++) {
+      scWood(g, k * 104 + (row % 2) * 52, 216 + row * 16, 104, 16, "#7a4a2a", "#5a3420");
+    }
+    // ombra del tavolo sul pavimento (dithering)
+    for (let y = 222; y < 232; y += 2) for (let x = 112; x < 368; x += 2) if (((x + y) >> 1) % 2 === 0) scPx(g, x, y, 2, 2, "#2a140a");
+    // tavolo
+    scPx(g, 124, 218, 12, 58, "#6e4625"); scPx(g, 124, 218, 2, 58, "#8a5a30");
+    scPx(g, 344, 218, 12, 58, "#6e4625"); scPx(g, 344, 218, 2, 58, "#8a5a30");
+    scWood(g, 120, 198, 240, 16, "#9a6a3a", "#6e4625");
+    scPx(g, 120, 214, 240, 4, "#5a3818");
+    // luce calda del camino: ogni cella 2x2 si accende secondo una matrice Bayer
+    const FX = 440, FY = 200, R = 240;
+    for (let y = 0; y < 290; y += 2) for (let x = 0; x < 640; x += 2) {
+      const d = Math.hypot(x - FX, (y - FY) * 1.25) / R;
+      const f = 1 - d;
+      if (f > 0 && f > (SC_BAYER[(y >> 1) & 3][(x >> 1) & 3] + 0.5) / 16) scPx(g, x, y, 2, 2, "rgba(255,150,60,0.22)");
+    }
+    // angoli più scuri
+    for (let y = 0; y < 290; y += 2) for (let x = 0; x < 640; x += 2) {
+      const e = Math.max(Math.abs(x - 320) / 320, Math.abs(y - 145) / 145);
+      if (e > 0.75 && e - 0.75 > (SC_BAYER[(y >> 1) & 3][(x >> 1) & 3] + 0.5) / 16 * 0.5) scPx(g, x, y, 2, 2, "rgba(10,4,12,0.45)");
+    }
   });
   return SCENA_BG;
 }
-// un pirata seduto dietro il tavolo: occhi che sbattono, boccale in mano
-function scPirate(g, x, t, i, coat, hat, plume) {
+// un pirata seduto dietro il tavolo: contorni, ombre, occhi che sbattono, boccale in mano
+function scPirate(g, x, t, i, P) {
   const blink = (t + i * 0.9) % 4 < 0.12;
-  scPx(g, x - 20, 150, 40, 48, coat);
-  scPx(g, x - 22, 160, 8, 26, coat); scPx(g, x + 14, 160, 8, 26, coat);
-  scPx(g, x - 11, 120, 22, 22, "#e0ac69");
-  scPx(g, x - 18, 110, 36, 6, hat); scPx(g, x - 11, 98, 22, 13, hat);
-  if (plume) scPx(g, x + 6, 90, 4, 10, plume);
-  if (blink) scPx(g, x - 6, 130, 4, 1, "#1b1b1b");
-  else { scPx(g, x - 6, 128, 3, 3, "#1b1b1b"); scPx(g, x + 3, 128, 3, 3, "#1b1b1b"); }
-  scPx(g, x - 4, 137, 8, 2, "#7a2e2e");
-  scPx(g, x + 18, 176, 10, 14, "#c9a227");
-  scPx(g, x + 18, 176, 10, 3, "#fff6df");
+  // corpo, braccia e boccale
+  scBox(g, x - 22, 150, 44, 50, P.coat, P.coatDark);
+  scPx(g, x - 6, 150, 12, 4, P.coatLight);
+  scPx(g, x - 1, 162, 2, 2, "#e8c25a"); scPx(g, x - 1, 178, 2, 2, "#e8c25a");
+  scBox(g, x - 26, 160, 8, 28, P.coat, P.coatDark);
+  scBox(g, x + 18, 160, 8, 28, P.coat, P.coatDark);
+  scBox(g, x + 22, 174, 14, 16, "#c9a227", "#8a6a18");
+  scPx(g, x + 22, 174, 14, 4, "#fff6df");
+  scPx(g, x + 36, 178, 4, 8, "#c9a227");
+  scPx(g, x + 18, 184, 6, 6, P.skin);
+  // collo e testa
+  scPx(g, x - 5, 138, 10, 12, P.skinDark);
+  scBox(g, x - 13, 116, 26, 26, P.skin, P.skinDark);
+  scPx(g, x - 15, 126, 3, 8, P.skinDark); scPx(g, x + 12, 126, 3, 8, P.skinDark);
+  // sopracciglia, occhi, naso
+  scPx(g, x - 9, 122, 8, 2, P.brow); scPx(g, x + 1, 122, 8, 2, P.brow);
+  if (blink) { scPx(g, x - 8, 129, 7, 2, SC_OUT); scPx(g, x + 1, 129, 7, 2, SC_OUT); }
+  else {
+    scPx(g, x - 8, 126, 7, 6, "#f4f0e0"); scPx(g, x + 1, 126, 7, 6, "#f4f0e0");
+    scPx(g, x - 6, 128, 3, 4, "#1b1b1b"); scPx(g, x + 3, 128, 3, 4, "#1b1b1b");
+  }
+  scPx(g, x - 1, 133, 4, 6, P.skinDark);
+  // barba (se c'è) e bocca
+  if (P.beard) { scPx(g, x - 12, 139, 24, 8, P.beard); scPx(g, x - 8, 146, 16, 4, P.beard); }
+  scPx(g, x - 5, 142, 10, 2, "#6a2a2a");
+  // tricorno: falda, cupola, nastro e piuma
+  scBox(g, x - 12, 92, 24, 16, P.hat, P.hatDark);
+  scBox(g, x - 21, 104, 42, 8, P.hat, P.hatDark);
+  scPx(g, x - 12, 100, 24, 3, P.band);
+  scPx(g, x - 10, 94, 6, 2, P.hatLight);
+  if (P.plume) { scPx(g, x + 8, 84, 4, 10, P.plume); scPx(g, x + 12, 88, 4, 6, P.plume); }
 }
 // il protagonista, in piedi davanti al camino
 function scHero(g, t) {
   const b = Math.round(Math.sin(t * 2));
-  scPx(g, 500, 214 + b, 30, 50, "#f4f4f4");
-  scPx(g, 500, 240 + b, 30, 22, "#2b2b2b");
-  scPx(g, 504, 262, 10, 14, "#2b2b2b"); scPx(g, 520, 262, 10, 14, "#2b2b2b");
-  scPx(g, 504, 274, 12, 4, "#222"); scPx(g, 518, 274, 12, 4, "#222");
-  scPx(g, 508, 190 + b, 24, 24, "#c68642");
-  scPx(g, 506, 184 + b, 28, 8, "#1b1b1b");
-  scPx(g, 512, 198 + b, 3, 3, "#1b1b1b"); scPx(g, 523, 198 + b, 3, 3, "#1b1b1b");
+  scBox(g, 498, 214 + b, 34, 50, "#f4f4f4", "#c8c8d0");
+  scPx(g, 498, 214 + b, 34, 4, "#ffffff");
+  scBox(g, 500, 240 + b, 30, 24, "#2b3a55", "#1d2638");
+  scPx(g, 500, 240 + b, 30, 3, "#101010"); scPx(g, 514, 240 + b, 3, 3, "#c9a227");
+  scPx(g, 504, 262, 10, 16, "#2b3a55"); scPx(g, 520, 262, 10, 16, "#2b3a55");
+  scPx(g, 502, 276, 14, 6, SC_OUT); scPx(g, 503, 276, 12, 4, "#3a2a1a");
+  scPx(g, 518, 276, 14, 6, SC_OUT); scPx(g, 519, 276, 12, 4, "#3a2a1a");
+  scPx(g, 504, 216 + b, 3, 22, "#7a4a2a");
+  scBox(g, 508, 190 + b, 24, 24, "#c68642", "#8d5524");
+  scPx(g, 506, 184 + b, 28, 9, "#1b1b1b");
+  scPx(g, 506, 184 + b, 8, 3, "#3a3a3a");
+  scPx(g, 511, 198 + b, 4, 4, "#ffffff"); scPx(g, 512, 199 + b, 2, 2, "#1b1b1b");
+  scPx(g, 522, 198 + b, 4, 4, "#ffffff"); scPx(g, 523, 199 + b, 2, 2, "#1b1b1b");
+  scPx(g, 514, 206 + b, 8, 2, "#7a3a2a");
+}
+// il fuoco: tre zone di colore a colonne da 2 px, con punte sfrangiate e scintille
+function scFire(g, t) {
+  scPx(g, 404, 204, 72, 8, "#2a140a"); scPx(g, 410, 196, 26, 8, "#3a1c0c"); scPx(g, 448, 198, 30, 7, "#3a1c0c");
+  for (let i = 0; i < 36; i++) {
+    const x = 404 + i * 2;
+    const f = 0.5 + 0.25 * Math.sin(t * 6 + i * 0.7) + 0.25 * Math.sin(t * 11 + i * 2.3);
+    const hgt = Math.round((18 + 46 * f * (1 - Math.abs(i - 18) / 22)) / 2) * 2;
+    for (let y = 206 - hgt; y < 206; y += 2) {
+      const k = (206 - y) / Math.max(1, hgt);
+      if (k > 0.85 && scHash(x, y) < 0.5) continue;
+      scPx(g, x, y, 2, 2, k < 0.3 ? "#ffe27a" : k < 0.6 ? "#ff9a20" : k < 0.85 ? "#e0461c" : "#7a1a10");
+    }
+  }
+  for (let s = 0; s < 3; s++) {
+    const ph = (t * 0.6 + s * 0.33) % 1;
+    scPx(g, 430 + s * 14 + Math.round(Math.sin(t * 3 + s) * 4), Math.round(180 - ph * 90), 2, 2, "#ffd27a");
+  }
 }
 // va a capo una frase per stare nella larghezza della scena
 function scWrap(g, text, maxW) {
@@ -2419,6 +2541,11 @@ function scWrap(g, text, maxW) {
   if (line) out.push(line);
   return out;
 }
+const SC_PIRATES = [
+  { coat: "#2a4fa0", coatLight: "#4a6fc0", coatDark: "#1d3570", hat: "#1b1b1b", hatLight: "#3a3a3a", hatDark: "#0a0a0a", band: "#8a1f1f", skin: "#e0ac69", skinDark: "#b9824a", brow: "#2a1a10", beard: null, plume: null },
+  { coat: "#2e8b57", coatLight: "#4fb37a", coatDark: "#1d5c3a", hat: "#1b1b1b", hatLight: "#3a3a3a", hatDark: "#0a0a0a", band: "#c0392b", skin: "#d9a066", skinDark: "#a86e3c", brow: "#3a2414", beard: "#3a2414", plume: "#c0392b" },
+  { coat: "#2a2a2a", coatLight: "#4a4a4a", coatDark: "#161616", hat: "#5a1f1f", hatLight: "#7a3030", hatDark: "#2a0c0c", band: "#d4af37", skin: "#c68642", skinDark: "#8d5524", brow: "#111111", beard: null, plume: null }
+];
 const SCENA = {
   id: "scena", name: "La taverna", genre: "avventura", controls: "clic su un verbo, poi su un oggetto",
   init(G) { G.t = 0; G.verb = null; G.sentence = "Scegli un verbo, poi un oggetto."; G.say = ""; G.sayT = 0; },
@@ -2441,26 +2568,22 @@ const SCENA = {
   draw(G, g) {
     const t = G.t;
     g.drawImage(scenaBg(), 0, 0);
-    // fiammelle delle candele del lampadario
+    // fiammelle delle candele
     [262, 287, 312, 337].forEach((x, i) => {
-      const h = 6 + Math.round(Math.sin(t * 13 + i * 2.1) * 1.5 + Math.sin(t * 7 + i));
-      scPx(g, x + 1, 48 - h, 4, h, "#ffb020"); scPx(g, x + 2, 48 - h + 2, 2, Math.max(1, h - 3), "#fff2a0");
+      const h = 7 + Math.round(Math.sin(t * 13 + i * 2.1) * 1.5 + Math.sin(t * 7 + i));
+      scPx(g, x + 2, 40 - h, 4, h, "#ffb020"); scPx(g, x + 3, 42 - h, 2, Math.max(2, h - 3), "#fff2a0");
     });
-    // fuoco del camino
-    for (let i = 0; i < 20; i++) {
-      const x = 404 + i * 4, h = Math.round((16 + 20 * Math.abs(Math.sin(t * 6 + i * 2.3))) / 4) * 4;
-      for (let y = 210 - h; y < 210; y += 4) {
-        const k = (210 - y) / h;
-        scPx(g, x, y, 4, 4, k < 0.4 ? "#ff4a1c" : k < 0.75 ? "#ff9a20" : "#ffe27a");
-      }
-    }
-    scPirate(g, 170, t, 0, "#2a4fa0", "#1b1b1b", null);
-    scPirate(g, 240, t, 1, "#2e8b57", "#1b1b1b", "#c0392b");
-    scPirate(g, 310, t, 2, "#2a2a2a", "#5a1f1f", null);
+    scFire(g, t);
+    SC_PIRATES.forEach((P, i) => scPirate(g, 170 + i * 70, t, i, P));
     scHero(g, t);
+    // polvere che danza nel raggio di luce
+    for (let m = 0; m < 6; m++) {
+      const px = 150 + ((m * 37 + t * 6) % 120), py = 60 + ((m * 53 + t * 9) % 140);
+      scPx(g, Math.round(px), Math.round(py), 2, 2, "rgba(255,250,220,0.8)");
+    }
     // pannello dei verbi
-    g.fillStyle = "#170b26"; g.fillRect(0, 290, 640, 110);
-    g.fillStyle = "#6b2a6b"; g.fillRect(0, 290, 640, 2);
+    scPx(g, 0, 290, 640, 110, "#170b26");
+    scPx(g, 0, 290, 640, 2, "#8a3a8a"); scPx(g, 0, 292, 640, 2, "#3a1a4a");
     g.textBaseline = "middle"; g.textAlign = "left";
     g.font = "bold 16px 'Courier New', monospace";
     g.fillStyle = "#ffb3ff"; g.fillText(G.sentence, 14, 302);
@@ -2468,7 +2591,7 @@ const SCENA = {
     if (G.say) {
       g.font = "bold 15px 'Courier New', monospace"; g.textAlign = "center";
       scWrap(g, G.say, 600).forEach((ln, i) => {
-        g.fillStyle = "#000"; g.fillText(ln, 322, 246 + i * 18);
+        g.fillStyle = "#000000"; g.fillText(ln, 322, 246 + i * 18);
         g.fillStyle = "#fff6c8"; g.fillText(ln, 320, 244 + i * 18);
       });
     }
