@@ -355,6 +355,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.29.0</b> · Il cibo e le bibite comprati si mangiano davvero: premi Z, scegli il cibo e il personaggio lo porta alla bocca, boccone per boccone o a sorsi, come al Mac Donald e da Sakura Sushi. Vale anche per il cibo del frigo di casa.</p>
         <p><b>1.28.0</b> · Un murale tramonto vicino a Casa nasconde una stanza: ci passi attraverso, senza porta, premendo verso la parete. Dentro c'è un PC: premi E per giocare a Pixel Catch.</p>
         <p><b>1.27.2</b> ·Correzione: se con la barca andavi oltre il bordo del mare e ti tuffavi (o caricavi una partita salvata lì), restavi bloccato in acqua senza poter tornare. Ora la barca si ferma prima del bordo e in acqua ti riporti sempre dentro il mare.</p>
         <p><b>1.27.1</b> · Il bottone 💾 Salva non c'è più: salvare e caricare si fanno dal bottone <b>🗂 Menu</b>, che apre i pulsanti <b>Salva partita</b> e <b>Carica partita</b>.</p>
@@ -422,7 +423,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.28.0",GAME_DATE = "7 dicembre 2026";
+const GAME_VERSION = "1.29.0",GAME_DATE = "8 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -2657,7 +2658,7 @@ const INTERIORS = {
       desc: () => `Nel frigo ci sono ${state.food} ${state.food === 1 ? "pasto" : "pasti"}. La spesa si fa al Supermercato.`,
       actions: () => state.hasHome ? [
         { label: state.food > 0 ? "Mangia qualcosa dal frigo" : "Il frigo è vuoto...", disabled: state.food <= 0,
-          run: () => { state.food--; act({ hunger: 45, min: 30, text: "Hai cucinato e mangiato a casa. Gnam!" }); } },
+          run: () => { if (eatInHand({ e: "🍱", verb: "Mangia", use: { hunger: 45, min: 30, text: "Hai cucinato e mangiato a casa. Gnam!" } }, null)) state.food--; } },
         { label: "Preparati un caffè cubano", run: () => act({ energy: 15, min: 10, text: "Un cafecito bello forte. Sei sveglissimo!" }) },
         ...fridgeActions()
       ] : [notYours] });
@@ -4838,6 +4839,7 @@ function update(dt) {
   if (swim && moving) need("energy", -0.1 * dt);
   if (P.pose === "sit") { P.legL.rotation.x = P.legR.rotation.x = -1.5; P.armL.rotation.x = P.armR.rotation.x = -0.35; }
   updateBite(dt);
+  updateHandBite(dt);
   if (P.carry) { P.armL.rotation.x = P.armR.rotation.x = -1.25; }
   if (!paused && !fade.classList.contains("on")) tickLife(dt, moving && run > 1);
   updateShift(dt);
@@ -5761,9 +5763,36 @@ function openBag() {
   bagEl.classList.remove("hidden"); renderBag();
 }
 function closeBag() { bagEl.classList.add("hidden"); bagOpen = false; paused = uiBusy(); }
+// ---- mangiare o bere in piedi: il cibo dello zaino (o del frigo) arriva davvero alla bocca ----
+let handBite = null;
+function eatInHand(def, after) {
+  if (handBite || bite || meal || sitting || driving || P.pose || P.carry) { log("Prima finisci quello che stai facendo."); return false; }
+  const m = new THREE.Sprite(emojiMat(def.e)); m.scale.set(0.6, 0.6, 1);
+  const from = player.localToWorld(new THREE.Vector3(0.3, 1.25, 0.7));
+  m.position.copy(from); world.scene.add(m);
+  handBite = { def, m, from: from.clone(), drink: def.verb === "Bevi", after, t: 0 };
+  return true;
+}
+function updateHandBite(dt) {
+  const b = handBite; if (!b) return;
+  b.t += dt / 0.75;
+  const t = Math.min(1, b.t), swing = Math.sin(Math.PI * t);
+  const mouth = player.localToWorld(biteMouth.set(0, b.drink ? 2.12 : 2.36, 0.4));
+  const k = b.drink ? Math.min(1, swing * 1.35) : THREE.MathUtils.smoothstep(t, 0.1, 0.75);
+  b.m.position.lerpVectors(b.from, mouth, k);
+  if (!b.drink) b.m.scale.setScalar(t > 0.7 ? Math.max(0.05, 1 - (t - 0.7) / 0.3) * 0.6 : 0.6);
+  P.armR.rotation.x = -0.6 - swing * 1.5; P.armR.rotation.z = -0.45 * swing;
+  if (t < 1) return;
+  P.armR.rotation.z = 0;
+  world.scene.remove(b.m); handBite = null;
+  act(b.def.use);
+  if (b.after) b.after();
+  updateHUD();
+}
 function bagUse() {
   const s = state.bag[bagSel], it = s && itemInfo(s);
   if (!it || !it.use) return;
+  if (it.verb === "Mangia" || it.verb === "Bevi") { if (eatInHand(it, () => bagRemove(s))) closeBag(); return; }
   act(it.use);
   if (!it.keep) bagRemove(s);
   updateHUD(); renderBag();
