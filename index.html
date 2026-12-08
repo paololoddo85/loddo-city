@@ -355,7 +355,8 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
-        <p><b>1.27.2</b> · Correzione: se con la barca andavi oltre il bordo del mare e ti tuffavi (o caricavi una partita salvata lì), restavi bloccato in acqua senza poter tornare. Ora la barca si ferma prima del bordo e in acqua ti riporti sempre dentro il mare.</p>
+        <p><b>1.28.0</b> · Un murale tramonto vicino a Casa nasconde una stanza: ci passi attraverso, senza porta, premendo verso la parete. Dentro c'è un PC: premi E per giocare a Pixel Catch.</p>
+        <p><b>1.27.2</b> ·Correzione: se con la barca andavi oltre il bordo del mare e ti tuffavi (o caricavi una partita salvata lì), restavi bloccato in acqua senza poter tornare. Ora la barca si ferma prima del bordo e in acqua ti riporti sempre dentro il mare.</p>
         <p><b>1.27.1</b> · Il bottone 💾 Salva non c'è più: salvare e caricare si fanno dal bottone <b>🗂 Menu</b>, che apre i pulsanti <b>Salva partita</b> e <b>Carica partita</b>.</p>
         <p><b>1.27.0</b> · Nuovo bottone <b>🗂 Menu</b>: si apre un menù con i pulsanti <b>Salva partita</b> e <b>Carica partita</b>.</p>
         <p><b>1.26.1</b> · Stazione di polizia: se esci dalla stazione senza usare l'auto di pattuglia, il gioco ti ricorda che il turno non è ancora iniziato, così sai dove premere per far comparire i punti sulla minimappa.</p>
@@ -421,7 +422,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.27.2",GAME_DATE = "7 dicembre 2026";
+const GAME_VERSION = "1.28.0",GAME_DATE = "7 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1454,6 +1455,7 @@ const MURALS = [
   }
 ];
 const muralMats = MURALS.map(draw => { const t = new THREE.CanvasTexture(makeCanvas(256, 128, draw)); t.anisotropy = MAX_ANISO; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }); });
+const MURAL_WALLS = []; // ogni murale piazzato sui palazzi: serve a trovare la parete-passaggio
 
 // ---- mete dei passanti ----
 const SHOPS = [], HOMES = [], STANDS = [], PARK_SPOTS = [];
@@ -1806,9 +1808,11 @@ zones.forEach((Z, zi) => {
       if (s.z < b0 || s.z > b1 || s.x < Z.xa - 12 || s.x > Z.xb + 12 || s.h > 34 || s.d < 9 || rnd() > 0.5) continue;
       const west = s.x < mid, mw = Math.min(s.d - 3, 15), mh = Math.min(s.h - 6, 7.5);
       if (mh < 3) continue;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), pick(muralMats));
+      const mat = pick(muralMats);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), mat);
       m.position.set(west ? s.x + s.w / 2 + 0.06 : s.x - s.w / 2 - 0.06, 0.4 + mh / 2, s.z);
       m.rotation.y = west ? Math.PI / 2 : -Math.PI / 2; m.userData.noCast = true; scene.add(m);
+      MURAL_WALLS.push({ m, mat, mw });
     }
     // festoni di lampadine colorate da un muro all'altro, e panni stesi più in alto
     const xl = Z.x0 - 0.3, xr = Z.x1 + 0.3;
@@ -2268,6 +2272,116 @@ places.forEach(pl => {
   OUTDOOR.labels.push({ el: pl.label, x: pl.x, y: (pl.top || 3) + 1.5, z: pl.z, max: 110 });
 });
 
+// ================= PASSAGGIO NEL MURALE =================
+// Il murale tramonto più vicino a Casa è una porta senza porta: ci si passa attraverso premendo verso la parete.
+const PORTAL = (() => {
+  const casa = places.find(p => p.id === "casa");
+  const cands = MURAL_WALLS.filter(w => w.mat === muralMats[0]);
+  if (!cands.length) return null;
+  const dd = w => Math.hypot(w.m.position.x - casa.x, w.m.position.z - casa.z);
+  const best = cands.reduce((a, b) => (dd(b) < dd(a) ? b : a));
+  const ry = best.m.rotation.y;
+  // nx, nz: direzione della parete verso la strada (normale del piano)
+  return { x: best.m.position.x, z: best.m.position.z, nx: Math.sin(ry), nz: Math.cos(ry), hw: best.mw / 2, interior: null, lastZ: 0, lastX: 0 };
+})();
+let portalIn = false;            // true se sei dentro la stanza dietro il murale
+const intent = { x: 0, z: 0 };   // direzione in cui stai premendo il movimento in questo frame
+
+// stanza dietro il murale: stessa tecnica degli interni, ma senza porta; la parete di fondo è il murale
+function buildStudio() {
+  const I = newInterior({ w: 12, d: 10, h: 4.2, bg: 0x140f26, camDist: 6.5, camPitch: 0.42, amb: 0.8, mural: muralMats[0],
+    floor: canvasMat(planks("#5a4a6a", "rgba(0,0,0,.35)"), 4, 4, { roughness: 0.5 }), wall: M(0x2b2350), ceil: M(0x1d1838) });
+  const bz = -I.room.d / 2 + 1.2;   // fondo della stanza
+  solidBox(I, 3.2, 0.9, 1.2, M(0x6b4a2e), 0, 0.45, bz);        // scrivania
+  deco(I, B(2.1, 1.3, 0.12), 0x111111, 0, 1.85, bz - 0.25);      // monitor
+  const scr = boardPlane(1.9, 1.1, g => { g.fillStyle = "#000"; g.fillRect(0, 0, 512, 288); }, 512);
+  put(scr, I, 0, 1.85, bz - 0.18, 0);
+  // schermo: un'animazione a pixel che gira in loop finché non ci giochi
+  const sg = scr.material.map.image.getContext("2d");
+  let acc = 0, fr = 0;
+  I.ticks.push((t, dt) => {
+    acc += dt; if (acc < 0.12) return; acc = 0; fr++;
+    drawAttract(sg, fr); scr.material.map.needsUpdate = true;
+  });
+  spot(I, { name: "PC", icon: "💻", x: 0, z: bz + 1.2, r: 2.4, run: () => openArcade(PIXEL_CATCH) });
+  I.welcome = "Sei passato attraverso il murale: c'è una stanza con un PC. Premi E sul PC per giocare.";
+  return finishInterior(I);
+}
+// schermata di attesa del PC: pixel 16px su una griglia 32x18
+function drawAttract(g, fr) {
+  const C = 16;
+  for (let r = 0; r < 18; r++) { g.fillStyle = r < 9 ? "#2a1450" : r < 13 ? "#7a2c6e" : "#1d6fa5"; g.fillRect(0, r * C, 512, C); }
+  g.fillStyle = "#ffe74c"; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x * x + y * y <= 4) g.fillRect((24 + x) * C, (6 + y) * C, C, C);
+  const bx = (fr % 40) - 4, by = 13 + Math.round(Math.sin(fr * 0.6) * 2);     // la pallina che rimbalza
+  g.fillStyle = "#fff3b0"; g.fillRect(bx * C, by * C, C, C);
+  g.fillStyle = "#22e1ff"; g.fillRect((fr % 32) * C, 16 * C, 3 * C, C);            // il "cestino" a pixel
+  g.fillStyle = "#fff"; g.font = "bold 40px monospace"; g.textAlign = "center";
+  g.fillText("PIXEL CATCH", 256, 60);
+  if (Math.floor(fr / 5) % 2) { g.font = "bold 22px monospace"; g.fillStyle = "#ffe74c"; g.fillText("PREMI E", 256, 250); }
+}
+// il gioco del PC: prendi le conchiglie (bianche), schiva i sassi (rosa)
+const PIXEL_CATCH = {
+  id: "pixelcatch", name: "Pixel Catch", genre: "arcade", controls: "← → muovi · prendi le conchiglie",
+  init(G) { G.cols = Math.floor(G.w / 16); G.rows = Math.floor(G.h / 16); G.px = G.cols / 2; G.lives = 3; G.items = []; G.spawn = 0.5; },
+  update(G, dt) {
+    const lf = keys.ArrowLeft || keys.KeyA, rt = keys.ArrowRight || keys.KeyD;
+    G.px = Math.max(0, Math.min(G.cols - 3, G.px + ((rt ? 1 : 0) - (lf ? 1 : 0)) * 22 * dt));
+    G.spawn -= dt;
+    if (G.spawn <= 0) { G.items.push({ c: Math.floor(Math.random() * (G.cols - 1)), r: 0, bad: Math.random() < 0.3 }); G.spawn = Math.max(0.35, 0.8 - G.score * 0.02); }
+    const speed = 6 + G.score * 0.25;
+    G.items = G.items.filter(it => {
+      it.r += speed * dt;
+      if (it.r >= G.rows - 2 && it.r < G.rows - 1 && it.c >= Math.floor(G.px) - 1 && it.c <= Math.floor(G.px) + 2) {
+        if (it.bad) { G.lives--; if (G.lives <= 0) { G.over = true; G.overMsg = "Game over"; } } else G.score++;
+        return false;
+      }
+      return it.r < G.rows;
+    });
+  },
+  draw(G, g) {
+    const C = 16;
+    for (let r = 0; r < G.rows; r++) { g.fillStyle = r < 9 ? "#2a1450" : r < 16 ? "#7a2c6e" : "#1d6fa5"; g.fillRect(0, r * C, G.w, C); }
+    g.fillStyle = "#ffe74c"; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x * x + y * y <= 4) g.fillRect((32 + x) * C, (5 + y) * C, C, C);
+    for (const it of G.items) { g.fillStyle = it.bad ? "#ff4fa3" : "#fff3b0"; g.fillRect(it.c * C + 2, Math.floor(it.r) * C + 2, C - 4, C - 4); }
+    const px = Math.round(G.px) * C;
+    g.fillStyle = "#22e1ff"; g.fillRect(px, (G.rows - 2) * C, 3 * C, C); g.fillRect(px + C, (G.rows - 3) * C, C, C);
+    hudText(g, `Punti ${G.score}`, 12, 20, 16, "#fff");
+    hudText(g, `Vite ${G.lives}`, G.w - 12, 20, 16, "#fff", "right");
+  }
+};
+function enterPortal() {
+  PORTAL.lastX = player.position.x; PORTAL.lastZ = player.position.z;
+  fadeTo(() => {
+    const I = PORTAL.interior || (PORTAL.interior = buildStudio());
+    setWorld(I); portalIn = true; currentPlace = { name: "Stanza del murale" }; // come i viaggi: nome per la mappa e il log
+    player.position.set(I.spawn.x, 0, I.spawn.z); player.rotation.y = Math.PI;
+    yaw = 0; pitch = I.camPitch; dist = I.camDist;
+    log(I.welcome);
+  });
+}
+function exitPortal() {
+  portalIn = false;
+  fadeTo(() => {
+    setWorld(OUTDOOR); currentPlace = null;
+    const nx = PORTAL.nx, nz = PORTAL.nz;
+    player.position.set(PORTAL.x + nx * 1.6, 0, PORTAL.lastZ);
+    player.rotation.y = Math.atan2(nx, nz);
+    yaw = Math.atan2(-nx, -nz); pitch = 0.32; dist = 15;
+    log("Sei tornato in strada, dal murale.");
+  });
+}
+// controlla ogni frame: premere verso la parete del murale (fuori) o verso la parete di fondo (dentro)
+function checkPortal() {
+  if (!PORTAL || paused || sitting || driving || sailing || player.onBoat) return;
+  if (world === OUTDOOR) {
+    const dx = player.position.x - PORTAL.x, dz = player.position.z - PORTAL.z;
+    const front = dx * PORTAL.nx + dz * PORTAL.nz;               // distanza dalla parete, verso la strada
+    const along = Math.abs(dx * PORTAL.nz - dz * PORTAL.nx);     // distanza lungo la parete
+    const pressing = -(intent.x * PORTAL.nx + intent.z * PORTAL.nz) > 0.5;
+    if (front > 0 && front < 1 && along < PORTAL.hw && pressing) enterPortal();
+  } else if (portalIn && player.position.z > world.room.d / 2 - 1.2 && intent.z > 0.5) exitPortal();
+}
+
 // ================= INTERNI DEI LOCALI =================
 // Ogni locale ha la sua scena: stanza centrata nell'origine, porta sulla parete +z.
 const canvasMat = (draw, rx, ry, opts) =>
@@ -2412,8 +2526,12 @@ function newInterior(o) {
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w, d), o.ceil || M(0xf4f1ea)); ceil.rotation.x = Math.PI / 2; ceil.position.y = h; ceil.userData.noCast = true; S.add(ceil);
   if (!o.glassBack) wallPlane(w, o.wall, 0, -d / 2, 0);
   wallPlane(w, o.wall, 0, d / 2, Math.PI);
+  if (o.mural) { // la parete d'ingresso è il murale: ci si torna attraversandolo
+    const mm = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), o.mural); mm.position.set(0, 2.1, d / 2 - 0.03); mm.rotation.y = Math.PI; mm.userData.noCast = true; S.add(mm);
+  }
   wallPlane(d, o.wall, -w / 2, 0, Math.PI / 2);
   wallPlane(d, o.wall, w / 2, 0, -Math.PI / 2);
+  if (o.mural) return I; // niente porta: si esce attraversando il murale
   // porta d'uscita
   const trim = o.trim || 0xffffff;
   // porta fatta di piani rivolti verso l'interno: da fuori non coprono la visuale
@@ -4680,6 +4798,7 @@ function update(dt) {
   if (sailing && sailing !== player.onBoat) releaseHelm();
   updateBoats(dt);
   const x0 = player.position.x, z0 = player.position.z;
+  intent.x = 0; intent.z = 0;
   const swim = swimNow();
   // se per qualsiasi motivo sei finito dentro un ostacolo (albero, palo, cassonetto...), ti riportiamo fuori
   if (!paused && !sitting && !driving && !player.onBoat && blocked(player.position.x, player.position.z)) unstick();
@@ -4695,6 +4814,7 @@ function update(dt) {
     const len = Math.hypot(mx, mz);
     if (len > 0) {
       mx /= len; mz /= len;
+      intent.x = mx; intent.z = mz;
       const tired = state.energy < 10;
       run = swim ? 1 : (keys.ShiftLeft || keys.ShiftRight) && !tired ? 1.7 : tired ? 0.65 : 1;
       const inWater = world === OUTDOOR && !player.onBoat && player.position.x > 142 ? (swim ? 0.5 : 0.55) : 1;
@@ -4708,6 +4828,7 @@ function update(dt) {
     }
   }
   if (player.onBoat) constrainDeck(x0, z0);
+  checkPortal();
   if (sitting) player.position.y = sitting.st.y;
   else if (player.onBoat) player.position.y = player.onBoat.g.position.y + DECK_Y;
   else if (swim) player.position.y = swimY(player.position.x, player.position.z);
@@ -5167,10 +5288,10 @@ function miniKey(e) {
 const arcade = document.getElementById("arcade"), arcCv = document.getElementById("arcCv"), arcInfo = document.getElementById("arcInfo");
 let arcClose = null;
 function openArcade(id, onClose) {
-  const def = CONSOLE_GAMES[id];
+  const def = typeof id === "string" ? CONSOLE_GAMES[id] : id; // un gioco può anche arrivare come oggetto (es. il PC del murale)
   arcadeOpen = true; paused = true; arcClose = onClose || null;
   arcade.classList.remove("hidden");
-  startMini(def, arcCv, () => { arcInfo.innerHTML = `<b>${def.name}</b> · ${def.controls} · Record: ${state.best[id] || 0}`; });
+  startMini(def, arcCv, () => { arcInfo.innerHTML = `<b>${def.name}</b> · ${def.controls} · Record: ${state.best[def.id] || 0}`; });
 }
 function closeArcade() {
   stopMini();
