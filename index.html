@@ -358,8 +358,10 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.39.0</b> · Viabilità a <b>doppio senso</b> su tutta l'isola: le strade fanno un anello chiuso, con la nuova Alton Road a ovest e le strade a nord e a sud. Le auto non fanno più inversione a U alla fine della strada: agli incroci vanno dritto o svoltano a destra o a sinistra, e ogni corsia ha il suo senso di marcia.</p>
         <p><b>1.34.0</b> · Costa più realistica: la linea di costa è ora morbida, con una baia a ovest e una lingua di terra più sporgente, come un'isola vera. L'auto non può più entrare in acqua: si ferma sulla sabbia prima del mare.</p>
         <p><b>1.38.0</b> · Al banco del molo i <b>Churros</b> e l'<b>Hot Dog</b> si mangiano subito: il personaggio porta il boccone alla bocca e il menu si chiude. Non vanno più nello zaino.</p>
+        <p><b>1.38.1</b> · Traffico: le auto vicine non si fermano più. Quelle nella stessa corsia seguono l'auto davanti senza bloccarsi, e rallentano solo se quasi a contatto.</p>
         <p><b>1.37.0</b> · Le <b>casette del molo sono aperte</b>: ai Churros e all'Hot Dog ordini il cibo e finisce nello zaino (premi <kbd>E</kbd> davanti al banco); al banco Souvenir compri ricordini da regalare agli amici.</p>
         <p><b>1.36.0</b> · Nuovo <b>Molo Luna Park</b> nel mare, a est della spiaggia: un molo di legno con rampa dalla sabbia, casette colorate in stile San Francisco e tre <b>giostre</b> da fare davvero. Premi <kbd>E</kbd> vicino a una giostra per salire (la giostra gira e tu con lei, poi scendi all'uscita): <b>giostra</b> $5, <b>ruota panoramica</b> $8, <b>tazze</b> $4. Sulla minimappa lo trovi con 🎡.</p>
         <p><b>1.35.0</b> · Nuovo <b>porto</b> a est della spiaggia: un bacino protetto da una diga, con passerella, pontili, capitaneria (con l'insegna PORTO) e barche ormeggiate ai posti. Sulla minimappa lo trovi con l'ancora ⚓. Le barche entrano e escono solo dal varco e non attraversano diga e pontili.</p>
@@ -437,7 +439,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.38.0",GAME_DATE = "9 dicembre 2026";
+const GAME_VERSION = "1.39.0",GAME_DATE = "9 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -776,8 +778,11 @@ const landOrEastSea = (x, z) => inPoly(ISLAND_OUT, x, z) || (x > 120 && x < 330 
 
 // ================= MAPPA: SOUTH BEACH =================
 // Est (+x) = oceano. Nord = -z. Strade nord-sud: Washington Ave, Collins Ave, Ocean Drive.
-const ROADS_NS = [{ x: -90, name: "Washington Ave" }, { x: -10, name: "Collins Ave" }, { x: 60, name: "Ocean Drive" }];
-const ROADS_EW = [-180, -90, 0, 90, 180];
+// rete a doppio senso e senza vicoli ciechi: la strada sul bordo (Alton Road a ovest, la strada a nord e a sud) chiude l'anello
+const ROADS_NS = [{ x: -180, name: "Alton Road" }, { x: -90, name: "Washington Ave" }, { x: -10, name: "Collins Ave" }, { x: 60, name: "Ocean Drive" }];
+const ROADS_EW = [-250, -180, -90, 0, 90, 180, 250];
+const NS_LINES = ROADS_NS.map(r => r.x), EW_LINES = ROADS_EW;   // gli incroci: dove una strada incontra l'altra
+const NS_SPAN = [-250, 250], EW_SPAN = [-180, 60];              // estremi delle strade nord-sud e est-ovest
 const ROAD_W = 9;   // larghezza delle strade nord-sud: più strette, così i marciapiedi sono più larghi
 const BLOCKS = [[-245, -185], [-175, -95], [-85, -5], [5, 85], [95, 175], [185, 245]];
 const STRIPS = {
@@ -1074,7 +1079,7 @@ function roadMesh(x, z, w, len, alongX) {
   m.position.set(x, alongX ? 0.025 : 0.03, z); m.userData.noCast = true; scene.add(m);
 }
 ROADS_NS.forEach(r => roadMesh(r.x, 0, ROAD_W, 500, false));
-ROADS_EW.forEach(z => roadMesh(-67, z, 10, 266, true));
+ROADS_EW.forEach(z => roadMesh(-60, z, 10, 240, true));
 const asphaltMat = new THREE.MeshStandardMaterial({ map: texFrom(asphaltCv, 1, 1), roughness: 0.9 });
 const zebra = [];
 ROADS_NS.forEach(r => ROADS_EW.forEach(z => {
@@ -1564,10 +1569,17 @@ function carSolid(x, z, ry) { const along = Math.abs(Math.cos(ry || 0)) > 0.5; r
 const cars = [];
 // auto del mondo attivo: a Miami il traffico, altrove le auto che si noleggiano (es. Grugliasco)
 const activeCars = () => world === OUTDOOR ? cars : (world.cars || []);
-function spawnCar(axis, lane, pos, dir, sp) { cars.push({ g: buildCar(pick(CAR_COLORS), rnd() < 0.35), axis, lane, pos, dir, sp, v: sp }); }
+// corsia e linea (la strada) di un'auto: a doppio senso si guida a destra. Nord-sud: corsia = linea - 3·senso; est-ovest: linea + 2.5·senso
+const laneOf = (axis, line, dir) => axis === "z" ? line - 3 * dir : line + 2.5 * dir;
+const lineOf = (axis, lane, dir) => Math.round((axis === "z" ? lane + 3 * dir : lane - 2.5 * dir) / 10) * 10;
+function spawnCar(axis, lane, pos, dir, sp) { cars.push({ g: buildCar(pick(CAR_COLORS), rnd() < 0.35), axis, lane, pos, dir, sp, v: sp, line: lineOf(axis, lane, dir) }); }
 for (let i = 0; i < 4; i++) { spawnCar("z", 63, -240 + i * 125, -1, rr(7, 10)); spawnCar("z", 57, -200 + i * 125, 1, rr(7, 10)); }
 for (const X of [-10, -90]) for (let i = 0; i < 2; i++) { spawnCar("z", X + 3, -150 + i * 250, -1, rr(9, 12)); spawnCar("z", X - 3, -50 + i * 250, 1, rr(9, 12)); }
 for (const Z of [-90, 0, 90]) { spawnCar("x", Z + 2.5, -150, 1, rr(8, 11)); spawnCar("x", Z - 2.5, 0, -1, rr(8, 11)); }
+// le strade sul bordo: auto in entrambi i sensi
+spawnCar("z", -183, -120, 1, rr(8, 11)); spawnCar("z", -177, 60, -1, rr(8, 11));
+spawnCar("x", -247.5, -100, 1, rr(8, 11)); spawnCar("x", -252.5, 0, -1, rr(8, 11));
+spawnCar("x", 247.5, -100, 1, rr(8, 11)); spawnCar("x", 252.5, 0, -1, rr(8, 11));
 
 // ---- traffico ordinato: parcheggi a bordo strada e parcheggio multipiano ----
 // le auto non compaiono né scompaiono a caso: ai bordi della città fanno inversione a U, e quelle che entrano
@@ -1594,13 +1606,11 @@ function buildGarage() {
   sign.position.set(G.x1 + 0.2, H + 1.8, cz); sign.rotation.y = Math.PI / 2; scene.add(sign);
 }
 buildGarage();
-// centro della carreggiata della corsia (per fare l'inversione a U sulla corsia opposta)
-function carCenter(c) { return c.axis === "z" ? Math.round(c.lane / 10) * 10 : Math.round(c.lane / 90) * 90; }
-// l'auto che esce dal parcheggio riparte dal cancello opposto, sulla corsia del suo senso di marcia
+// l'auto che esce dal parcheggio riparte dal cancello opposto, sulla corsia del suo senso di marcia (Washington Ave)
 function leaveGarage(c) {
   c.inGarage = false; c.g.visible = true;
   c.pos = c.dir > 0 ? GARAGE.gateS : GARAGE.gateN;
-  c.lane = GARAGE.x1 - 0.5; c.laneTo = c.dir > 0 ? -93 : -87; c.v = 0;
+  c.lane = GARAGE.x1 - 0.5; c.laneTo = c.dir > 0 ? -93 : -87; c.v = 0; c.line = -90;
 }
 // chi è alla sosta scende: uno o due passeggeri escono dalla portiera e si allontanano sul marciapiede
 function sendOut(b) {
@@ -2418,7 +2428,7 @@ function newGoal(p) {
 const turnTo = (g, a, k) => { const d = Math.atan2(Math.sin(a - g.rotation.y), Math.cos(a - g.rotation.y)); g.rotation.y += d * k; };
 function onRoad(x, z) {
   if (Math.abs(z) < 250) for (const r of ROADS_NS) if (Math.abs(x - r.x) < ROAD_W / 2) return true;
-  if (x > -200 && x < 66) for (const rz of ROADS_EW) if (Math.abs(z - rz) < 5) return true;
+  if (x > EW_SPAN[0] && x < EW_SPAN[1]) for (const rz of ROADS_EW) if (Math.abs(z - rz) < 5) return true;
   return false;
 }
 function carNear(x, z) {
@@ -4619,7 +4629,7 @@ const mmBase = document.createElement("canvas"); mmBase.width = mm.width; mmBase
   poly(ISLAND_IN, "#e4ddd1");                          // città
   rect(68, -250, 90, 250, "#86d36a");
   ROADS_NS.forEach(r => rect(r.x - ROAD_W / 2, -250, r.x + ROAD_W / 2, 250, "#565a63"));
-  ROADS_EW.forEach(z => rect(-200, z - 5, 66, z + 5, "#565a63"));
+  ROADS_EW.forEach(z => rect(EW_SPAN[0], z - 5, EW_SPAN[1], z + 5, "#565a63"));
   solids.forEach(s => rect(s.x - s.w / 2, s.z - s.d / 2, s.x + s.w / 2, s.z + s.d / 2, "#f5b8d3"));
 }
 const PLACE_ICON = { casa: "🏠", dacosta: "🍕", macdonald: "🍔", sushi: "🍣", elite: "🍷", supermercato: "🛒", lavoro: "💼", negozi: "🛍", aeroporto: "✈", parco: "🌴", cimitero: "🪦", canile: "🐕", polizia: "🚓" };
@@ -5033,7 +5043,9 @@ function startShift(job) {
 // oggetti del turno (auto ferme, borseggiatore): spariscono quando la tappa è fatta o alla fine del turno
 let patrolProps = [];
 function patrolCar(lane, pos, parked) {
-  const c = { g: buildCar(pick(CAR_COLORS), false), axis: "z", lane, pos, dir: 1, sp: 0, v: 0, parked };
+  // le auto in marcia seguono il senso della loro corsia (es. Collins Ave, corsia -7 = verso nord)
+  const dir = parked ? 1 : Math.sign(Math.round(lane / 10) * 10 - lane);
+  const c = { g: buildCar(pick(CAR_COLORS), false), axis: "z", lane, pos, dir, sp: 0, v: 0, parked, line: lineOf("z", lane, dir) };
   c.g.position.set(lane, 0, pos); c.g.rotation.y = -Math.PI / 2;
   cars.push(c); patrolProps.push(c); return c;
 }
@@ -5112,6 +5124,26 @@ const v = new THREE.Vector3();
 const camTarget = new THREE.Vector3(), camWanted = new THREE.Vector3();
 let elapsed = 0;
 
+// all'incrocio l'auto va dritto, oppure svolta a destra o a sinistra (preferisce dritto). Non fa mai inversione
+function turnAtJunction(c, q) {
+  const sameAxis = c.axis === "z" ? EW_LINES : NS_LINES;
+  const other = c.axis === "z" ? "x" : "z", otherLines = other === "z" ? EW_LINES : NS_LINES;
+  const opts = [];
+  if (sameAxis.some(j => (j - q) * c.dir > 0)) opts.push({ w: 2, axis: c.axis, dir: c.dir });   // dritto: la strada continua
+  const right = c.axis === "z" ? -c.dir : c.dir;                                                 // a destra rispetto al senso di marcia
+  for (const d of [right, -right]) if (otherLines.some(j => (j - c.line) * d > 0)) opts.push({ w: 1, axis: other, dir: d });
+  if (!opts.length) return;
+  let r = Math.random() * opts.reduce((s, o) => s + o.w, 0), pick = opts[0];
+  for (const o of opts) { if ((r -= o.w) <= 0) { pick = o; break; } }
+  if (pick.axis === c.axis) return;   // dritto: nulla da cambiare
+  // svolta: la vecchia linea diventa la coordinata lungo il nuovo asse, e l'incrocio diventa la nuova strada
+  const wx = c.g.position.x, wz = c.g.position.z, oldRot = c.g.rotation.y;
+  c.axis = pick.axis; c.dir = pick.dir;
+  c.pos = c.line; c.line = q; c.lane = laneOf(c.axis, q, c.dir);
+  const hx = c.axis === "x" ? c.dir : 0, hz = c.axis === "z" ? c.dir : 0;
+  const baseX = c.axis === "x" ? c.pos : c.lane, baseZ = c.axis === "z" ? c.pos : c.lane;
+  c.bl = { x: wx - baseX, z: wz - baseZ, r: wrapAngle(oldRot - Math.atan2(-hz, hx)) };
+}
 function updateCars(dt) {
   const list = activeCars();
   const stops = list.filter(o => (o.parked || o.driven || o.bayPark) && !o.inGarage).map(o => o.g.position);
@@ -5130,19 +5162,12 @@ function updateCars(dt) {
       c.enteringGarage = false; c.inGarage = true; c.laneTo = undefined; c.g.visible = false; c.gT = 6 + Math.random() * 10;
       continue;
     }
-    if (c.turning && c.laneTo === undefined) { c.turning = false; c.dir = -c.dir; }   // inversione finita: riparte nell'altro senso
     const hx = c.axis === "x" ? c.dir : 0, hz = c.axis === "z" ? c.dir : 0;
     const cx = c.axis === "x" ? c.pos : c.lane, cz = c.axis === "z" ? c.pos : c.lane;
-    // fine strada: inversione a U sul posto, così l'auto non salta da un capo all'altro
-    const [lo, hi] = c.axis === "z" ? [-246, 246] : [-190, 44];
-    if (!c.turning && !c.enteringGarage && !c.bay && (c.dir > 0 ? c.pos > hi : c.pos < lo)) {
-      c.pos = c.dir > 0 ? hi : lo; c.turning = true; c.v = 0;
-      c.turnFrom = c.lane; c.turnTo = 2 * carCenter(c) - c.lane; c.laneTo = c.turnTo;
-    }
     const ahead = q => (q - c.pos) * c.dir;   // distanza davanti all'auto, nel suo senso di marcia
     c.bayCool = Math.max(0, (c.bayCool || 0) - dt);
     // sosta: l'auto sceglie un posto libero sulla sua corsia
-    if (c.axis === "z" && !c.turning && !c.bay && !c.enteringGarage && c.bayCool <= 0) {
+    if (c.axis === "z" && !c.bay && !c.enteringGarage && c.bayCool <= 0) {
       const b = BAYS.find(b => !b.busy && b.lane === c.lane && ahead(b.pos) > 0.5 && ahead(b.pos) < 12);
       if (b) { if (Math.random() < 0.5) { c.bay = b; b.busy = true; } else c.bayCool = 12; }
     }
@@ -5156,14 +5181,14 @@ function updateCars(dt) {
       if (c.bayT <= 0) { c.bayPark = false; c.bay.busy = false; c.bay = null; c.bayCool = 12; }
     }
     // parcheggio multipiano: sul Washington, se il cancello è vicino, a volte si entra
-    if (c.axis === "z" && c.lane > -95 && c.lane < -85 && !c.turning && !c.bay && !c.enteringGarage) {
+    if (c.axis === "z" && c.lane > -95 && c.lane < -85 && !c.bay && !c.enteringGarage) {
       const d = ahead(c.dir > 0 ? GARAGE.gateN : GARAGE.gateS);
       if (d > 0 && d < 14) {
         if (c.gDecision === undefined) c.gDecision = Math.random() < 0.45;
         if (c.gDecision) { c.gDecision = null; c.enteringGarage = true; c.laneTo = GARAGE.x1 - 7; }
       } else c.gDecision = undefined;
     }
-    let target = c.turning || c.bayPark ? 0 : Math.abs(c.sp);
+    let target = c.bayPark ? 0 : Math.abs(c.sp);
     if (c.bay && !c.bayPark) target = Math.min(target, Math.max(0, ahead(c.bay.pos) * 1.5));   // frena dolce sul posto
     for (const sp of stops) {
       const rx = sp.x - cx, rz = sp.z - cz;
@@ -5173,13 +5198,25 @@ function updateCars(dt) {
     for (const o of list) {
       if (o === c || o.parked || o.driven || o.inGarage || o.axis !== c.axis || o.lane !== c.lane) continue;
       const gap = (o.pos - c.pos) * c.dir;
-      if (gap > 0 && gap < 11) target = 0;
+      if (gap <= 0 || gap >= 11) continue;
+      if (o.dir !== c.dir) target = 0;                          // auto in senso opposto: frena
+      else if (gap < 5) target = Math.min(target, Math.max(0, o.v) * 0.5);   // quasi a contatto: rallenta
+      else target = Math.min(target, Math.max(0, o.v));         // vicine: seguono l'auto davanti senza fermarsi
     }
     c.v += (target - c.v) * Math.min(1, dt * 3);
+    const p0 = c.pos;
     c.pos += c.dir * c.v * dt;
-    c.g.position.set(c.axis === "x" ? c.pos : c.lane, 0, c.axis === "z" ? c.pos : c.lane);
-    const spin = c.turning ? Math.PI * Math.min(1, Math.abs(c.lane - c.turnFrom) / Math.abs(c.turnTo - c.turnFrom)) : 0;
-    c.g.rotation.y = Math.atan2(-hz, hx) + spin;
+    // incrocio appena attraversato: l'auto va dritto oppure svolta, senza mai invertire la marcia
+    if (!c.bay && !c.bayPark && !c.enteringGarage && !c.inGarage) {
+      const q = (c.axis === "z" ? EW_LINES : NS_LINES).find(j => (j - p0) * c.dir > 0 && (j - c.pos) * c.dir <= 0);
+      if (q !== undefined) turnAtJunction(c, q);
+    }
+    // posizione e orientamento: se l'auto ha appena svoltato, la differenza con il punto precedente si riassorbe dolcemente
+    const bl = c.bl;
+    if (bl) { const k = Math.exp(-dt * 5), kr = Math.exp(-dt * 6); bl.x *= k; bl.z *= k; bl.r *= kr; }
+    const nhx = c.axis === "x" ? c.dir : 0, nhz = c.axis === "z" ? c.dir : 0;
+    c.g.position.set((c.axis === "x" ? c.pos : c.lane) + (bl ? bl.x : 0), 0, (c.axis === "z" ? c.pos : c.lane) + (bl ? bl.z : 0));
+    c.g.rotation.y = Math.atan2(-nhz, nhx) + (bl ? bl.r : 0);
   }
   // le auto del turno di pattuglia, ripartite, escono di scena quando sono lontane dal giocatore
   if (world === OUTDOOR) for (let k = cars.length - 1; k >= 0; k--) {
