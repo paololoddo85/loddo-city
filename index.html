@@ -358,6 +358,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.33.0</b> · La mappa è ora un'<b>isola vera</b>: la costa è irregolare su tutti i lati (baie a ovest, una punta con il cimitero a nord, spiaggia tutt'intorno). La minimappa mostra la forma dell'isola nel mare.</p>
         <p><b>1.32.0</b> · Ambientazione su un'isola: Miami Beach è circondata dal mare su tutti i lati, e il bordo della mappa è davvero mare. Se ci sbatti contro, il gioco te lo ricorda. L'unica via per lasciare l'isola è l'aeroporto.</p>
         <p><b>1.31.0</b> · Nuovo bottone <b>👁 Prima persona</b> (o tasto <b>V</b>): vedi la città con gli occhi del personaggio, sia a piedi sia al volante. Il bottone torna a <b>🎥 Terza persona</b>. Su barche e da seduti resta la visuale normale.</p>
         <p><b>1.30.0</b> · Le missioni del poliziotto cambiano a ogni turno: due compiti scelti a caso tra fermare un'auto che passa col rosso, multare un'auto in sosta, sgomberare un incidente e dirigere il traffico (da premere più volte), più sempre l'inseguimento del borseggiatore. Le auto non spariscono più: quando il compito è finito ripartono e tornano nel traffico.</p>
@@ -431,7 +432,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.32.0",GAME_DATE = "8 dicembre 2026";
+const GAME_VERSION = "1.33.0",GAME_DATE = "8 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -723,6 +724,48 @@ function roofSign(g, text, neon, width, y, z) {
 }
 if (document.fonts && document.fonts.load) document.fonts.load("80px Pacifico").then(() => signDrawers.forEach(f => f())).catch(() => {});
 
+// ================= L'ISOLA =================
+// Il contorno della terra (x, z): dove finisce la spiaggia e inizia il mare. Ovest, nord e sud hanno una costa
+// irregolare (baie, promontori, la punta del cimitero a nord); a est c'è la spiaggia, e oltre il mare si nuota.
+const ISLAND_OUT = [[138, -236], [124, -254], [96, -262], [56, -262], [46, -268], [44, -290], [24, -300], [-14, -300], [-34, -292],
+  [-40, -268], [-64, -262], [-110, -264], [-150, -262], [-176, -258], [-196, -240], [-208, -214], [-212, -190], [-203, -162],
+  [-210, -130], [-206, -96], [-200, -60], [-212, -30], [-210, 0], [-204, 30], [-212, 64], [-204, 100], [-200, 132], [-208, 166],
+  [-204, 200], [-196, 226], [-180, 246], [-150, 260], [-110, 262], [-60, 262], [-10, 260], [40, 262], [96, 262], [138, 240]];
+// sposta il contorno di d unità: d > 0 verso l'esterno, d < 0 verso l'interno (la fascia tra i due è la spiaggia)
+function offsetPoly(pts, d) {
+  const n = pts.length;
+  const area = pts.reduce((s, p, i) => { const q = pts[(i + 1) % n]; return s + p[0] * q[1] - q[0] * p[1]; }, 0);
+  const sg = area > 0 ? 1 : -1;
+  const normal = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); return sg > 0 ? [dz / L, -dx / L] : [-dz / L, dx / L]; };
+  return pts.map((p, i) => {
+    const n1 = normal(pts[(i - 1 + n) % n], p), n2 = normal(p, pts[(i + 1) % n]);
+    let vx = n1[0] + n2[0], vz = n1[1] + n2[1]; const L = Math.hypot(vx, vz) || 1; vx /= L; vz /= L;
+    const k = d / Math.max(0.5, vx * n1[0] + vz * n1[1]);
+    return [p[0] + vx * k, p[1] + vz * k];
+  });
+}
+const ISLAND_IN = offsetPoly(ISLAND_OUT, -7);                       // il bordo della città in cemento
+// punto dentro il poligono (ray casting)
+function inPoly(pts, x, z) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+// x della costa più a ovest alla latitudine z
+function leftEdge(z) {
+  let best = Infinity;
+  for (let i = 0, j = ISLAND_OUT.length - 1; i < ISLAND_OUT.length; j = i++) {
+    const [xi, zi] = ISLAND_OUT[i], [xj, zj] = ISLAND_OUT[j];
+    if ((zi > z) !== (zj > z)) best = Math.min(best, (xj - xi) * (z - zi) / (zj - zi) + xi);
+  }
+  return best;
+}
+// si può stare qui all'aperto: sulla terra, o nel tratto di mare a est dove si nuota
+const landOrEastSea = (x, z) => inPoly(ISLAND_OUT, x, z) || (x > 120 && x < 330 && z > -310 && z < 310);
+
 // ================= MAPPA: SOUTH BEACH =================
 // Est (+x) = oceano. Nord = -z. Strade nord-sud: Washington Ave, Collins Ave, Ocean Drive.
 const ROADS_NS = [{ x: -90, name: "Washington Ave" }, { x: -10, name: "Collins Ave" }, { x: 60, name: "Ocean Drive" }];
@@ -992,9 +1035,20 @@ for (const sn in STRIPS) for (const [b0, b1] of BLOCKS) {
 
 // ---- Terreno, strade, spiaggia ----
 const concreteCv = makeCanvas(128, 128, g => { g.fillStyle = "#d6cfc2"; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 1500, 0.08); g.strokeStyle = "rgba(0,0,0,.07)"; g.lineWidth = 2; g.strokeRect(0, 0, 128, 128); });
-// l'isola: la terra si ferma a x -200 (ovest) e a z ±250 (nord e sud); oltre c'è il mare
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(295, 500), new THREE.MeshStandardMaterial({ map: texFrom(concreteCv, 74, 125), roughness: 0.95 }));
-ground.rotation.x = -Math.PI / 2; ground.position.set(-52.5, 0, 0); ground.userData.noCast = true; scene.add(ground);
+// geometria a poligono piatta (y = 0), con UV 0..1 sulla scatola dell'isola: la texture si ripete come prima
+const ISLAND_BOX = { x0: -212, x1: 138, z0: -300, z1: 262 };
+function islandGeo(outer, hole) {
+  const sh = new THREE.Shape(outer.map(([x, z]) => new THREE.Vector2(x, -z)));   // ShapeGeometry ruotato: y dello shape = -z
+  if (hole) sh.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const g = new THREE.ShapeGeometry(sh);
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, uv = g.attributes.uv, B = ISLAND_BOX;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - B.x0) / (B.x1 - B.x0), (p.getZ(i) - B.z0) / (B.z1 - B.z0));
+  return g;
+}
+// la città in cemento dentro la costa, poi la fascia di sabbia fino al mare
+const ground = new THREE.Mesh(islandGeo(ISLAND_IN), new THREE.MeshStandardMaterial({ map: texFrom(concreteCv, 88, 140), roughness: 0.95, side: THREE.DoubleSide }));
+ground.userData.noCast = true; scene.add(ground);
 
 const roadCv = makeCanvas(128, 256, g => {
   g.fillStyle = "#3c3f46"; g.fillRect(0, 0, 128, 256); noise(g, 128, 256, 2500, 0.12);
@@ -1031,10 +1085,13 @@ for (const [x, w] of [[51.25, 8.5], [68.25, 7.5]]) {
 // spiaggia in leggera discesa verso l'acqua
 const sandY = x => x < 138 ? 0.03 : 0.03 - (x - 138) * 0.05;
 const sandCv = makeCanvas(128, 128, g => { g.fillStyle = "#f3e2b3"; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 2600, 0.1); });
-const sandGeo = new THREE.PlaneGeometry(82, 1800, 41, 1); sandGeo.rotateX(-Math.PI / 2); sandGeo.translate(134, 0, 0);
+const sandGeo = new THREE.PlaneGeometry(82, 480, 41, 1); sandGeo.rotateX(-Math.PI / 2); sandGeo.translate(134, 0, 0);
 { const p = sandGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, sandY(p.getX(i))); sandGeo.computeVertexNormals(); }
-const sand = new THREE.Mesh(sandGeo, new THREE.MeshStandardMaterial({ map: texFrom(sandCv, 20, 440), roughness: 1 }));
+const sand = new THREE.Mesh(sandGeo, new THREE.MeshStandardMaterial({ map: texFrom(sandCv, 20, 117), roughness: 1 }));
 sand.userData.noCast = true; scene.add(sand);
+// la spiaggia gira intorno a tutta l'isola: una fascia di sabbia tra la città e il mare (ovest, nord, sud e est)
+const coastSand = new THREE.Mesh(islandGeo(ISLAND_OUT, ISLAND_IN), new THREE.MeshStandardMaterial({ map: texFrom(sandCv, 60, 140), roughness: 1, side: THREE.DoubleSide }));
+coastSand.position.y = 0.032; coastSand.userData.noCast = true; scene.add(coastSand);
 
 // ---- Oceano animato (low-poly, colori dal turchese al blu) ----
 const C_FOAM = new THREE.Color(0xeafcff), C_SHALLOW = new THREE.Color(0x3fe0d0), C_MID = new THREE.Color(0x17b3c9), C_DEEP = new THREE.Color(0x0b6fa4);
@@ -1057,7 +1114,7 @@ function oceanPlane(x0, x1, z0, z1, sx, sz, colorAt = oceanColor) {
 const OX0 = 130, OX1 = 380, OZ = 320;
 const ocean = oceanPlane(OX0, OX1, -OZ, OZ, 75, 192);
 const oceanFar = [oceanPlane(OX1, 1800, -1800, 1800, 40, 1), oceanPlane(OX0, OX1, -1800, -OZ, 40, 1), oceanPlane(OX0, OX1, OZ, 1800, 40, 1)];
-// il mare circonda l'isola anche a ovest, a nord e a sud (la terra finisce a x -200 e a z ±250)
+// il mare circonda l'isola anche a ovest, a nord e a sud (la costa è ISLAND_OUT; qui sotto c'è solo acqua)
 const bayColor = () => C_MID;
 oceanFar.push(oceanPlane(-1800, -195, -1800, 1800, 40, 1, bayColor), oceanPlane(-195, OX0, -1800, -250, 20, 1, bayColor), oceanPlane(-195, OX0, 250, 1800, 20, 1, bayColor));
 const oPos = ocean.geometry.attributes.position;
@@ -1795,7 +1852,7 @@ BLOCKS.forEach(([b0, b1]) => {
     const [lo, hi] = backSpan(xa, xb, b0 + 1, b1 - 1);
     zones.push({ x0: lo + 0.3, x1: hi - 0.3, b0, b1, alley: true, xa, xb });
   }
-  if (b0 !== -175) { const [, hi] = backSpan(-195, -103, b0 + 1, b1 - 1, true); zones.push({ x0: -194, x1: hi - 0.3, b0, b1 }); }
+  if (b0 !== -175) { const [, hi] = backSpan(-195, -103, b0 + 1, b1 - 1, true); zones.push({ x0: Math.max(-194, leftEdge(b0) + 2, leftEdge(b1) + 2), x1: hi - 0.3, b0, b1 }); }
 });
 const ZK = ["giardino", "mercato", "giochi", "food", "parcheggio", "campetto"];
 const FITS = { giardino: 3, mercato: 4.6, food: 7, giochi: 8, parcheggio: 5.4, campetto: 15.5 };
@@ -2340,7 +2397,7 @@ scene.traverse(o => {
 });
 
 // ================= MONDO CORRENTE (esterno o interno di un locale) =================
-const OUTDOOR = { scene, solids, obstacles, bounds: [-195, 330, -300, 246], labels: [], hotspots: cityHotspots, seats: outdoorSeats };
+const OUTDOOR = { scene, solids, obstacles, bounds: [-220, 330, -310, 310], labels: [], hotspots: cityHotspots, seats: outdoorSeats };
 let world = OUTDOOR, currentPlace = null, snapCam = false;
 
 // Etichette dei luoghi
@@ -3980,7 +4037,7 @@ let seaHit = false, seaCool = 0;
 const SEA_TEXT = "Il mare circonda l'isola: l'unica via per lasciarla è l'aeroporto, con un volo.";
 function blocked(x, z, r = 0.45) {
   const b = world.bounds;
-  if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) { seaHit = true; return true; }
+  if (x < b[0] || x > b[1] || z < b[2] || z > b[3] || (world === OUTDOOR && !landOrEastSea(x, z))) { seaHit = true; return true; }
   for (const s of world.solids) if (x > s.x - s.w / 2 - r && x < s.x + s.w / 2 + r && z > s.z - s.d / 2 - r && z < s.z + s.d / 2 + r) return true;
   for (const o of world.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + r) return true;
   return false;
@@ -4257,16 +4314,17 @@ mm.addEventListener("click", () => {
   const big = mm.classList.toggle("big");
   mm.title = big ? "Clicca per rimpicciolire" : "Clicca per ingrandire";
 });
-const MX0 = -200, MZ0 = -300, MS = 0.36, MW = 370 * MS, MH = 550 * MS;   // in fondo c'è anche il cimitero, sotto Collins Ave
+const MX0 = -215, MZ0 = -305, MS = 0.36, MW = 370 * MS, MH = 560 * MS;   // in fondo c'è anche il cimitero, sulla punta a nord
 mm.width = MW * 2; mm.height = MH * 2;
 const mapX = x => (x - MX0) * MS, mapZ = z => (z - MZ0) * MS;
 const mmBase = document.createElement("canvas"); mmBase.width = mm.width; mmBase.height = mm.height;
 {
   const g = mmBase.getContext("2d"); g.scale(2, 2);
   const rect = (x0, z0, x1, z1, c) => { g.fillStyle = c; g.fillRect(mapX(x0), mapZ(z0), (x1 - x0) * MS, (z1 - z0) * MS); };
-  rect(-200, -250, 170, 250, "#e4ddd1");
-  rect(93, -250, 170, 250, "#f3e2b3");
-  rect(142, -250, 170, 250, "#2bb3d1");
+  const poly = (pts, c) => { g.beginPath(); pts.forEach(([x, z], i) => i ? g.lineTo(mapX(x), mapZ(z)) : g.moveTo(mapX(x), mapZ(z))); g.closePath(); g.fillStyle = c; g.fill(); };
+  rect(MX0, MZ0, MX0 + 370, MZ0 + 560, "#2bb3d1");     // il mare intorno all'isola
+  poly(ISLAND_OUT, "#f3e2b3");                         // spiaggia
+  poly(ISLAND_IN, "#e4ddd1");                          // città
   rect(68, -250, 90, 250, "#86d36a");
   ROADS_NS.forEach(r => rect(r.x - ROAD_W / 2, -250, r.x + ROAD_W / 2, 250, "#565a63"));
   ROADS_EW.forEach(z => rect(-200, z - 5, 66, z + 5, "#565a63"));
