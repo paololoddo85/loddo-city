@@ -358,6 +358,7 @@
     <div id="news" class="hidden">
       <h3>Novità</h3>
       <div class="changes">
+        <p><b>1.41.1</b> · Niente più <b>alberi e palme in mezzo alla strada</b>: il prato a ovest non attraversa più Alton Road, e alberi, palme e lampioni non vengono piazzati sulla carreggiata agli incroci.</p>
         <p><b>1.41.0</b> · <b>Guardrail</b> sul lungomare: tra la fine delle strade e il muretto, a nord e a sud, una barriera metallica separa le auto dalla sabbia. Le auto non arrivano più sulla spiaggia vicino al mare.</p>
         <p><b>1.40.0</b> · Con la <b>barca</b> puoi <b>circumnavigare l'isola</b>: il mare si estende intorno a tutta la costa, anche a ovest e a nord, e la barca si ferma solo contro la riva. Se ti tuffi dalla barca sul lato ovest, nuoti nel mare come dal lato est.</p>
         <p><b>1.39.0</b> · Viabilità a <b>doppio senso</b> su tutta l'isola: le strade fanno un anello chiuso, con la nuova Alton Road a ovest e le strade a nord e a sud. Le auto non fanno più inversione a U alla fine della strada: agli incroci vanno dritto o svoltano a destra o a sinistra, e ogni corsia ha il suo senso di marcia.</p>
@@ -441,7 +442,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.41.0",GAME_DATE = "9 dicembre 2026";
+const GAME_VERSION = "1.41.1",GAME_DATE = "9 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -810,7 +811,11 @@ const outdoorSeats = []; // dove ci si può sedere: {x, z, ry, y}
 const cityHotspots = []; // banchetti in città dove si compra davvero: {x, z, r, name, icon, desc, actions}
 const obstacles = []; // cerchi {x,z,r}
 const palmSpots = [];
-function addPalm(x, z, s) { palmSpots.push({ x, z, s: s || rr(0.85, 1.25), ry: rr(0, TAU) }); obstacles.push({ x, z, r: 0.45 }); }
+function addPalm(x, z, s) {
+  const p = { x, z, s: s || rr(0.85, 1.25), ry: rr(0, TAU) };   // estratti sempre, così il seme resta lo stesso
+  if (onRoad(x, z, 1.2)) return;                                 // niente palme in mezzo alla carreggiata (vedi onRoad)
+  palmSpots.push(p); obstacles.push({ x, z, r: 0.45 });
+}
 
 const places = [
   { id: "casa", name: "Casa (Ocean Drive)", kind: "house", strip: "ocean", z: 40, lw: 22, ld: 16, h: 13,
@@ -1266,8 +1271,13 @@ for (let i = 0; i < 24; i++) { const z = rr(-240, 240); if (!towerZ.some(tz => M
   const geo = mergeGeos(parts), mats = [];
   for (let z = -240; z < 245; z += 20) {
     if (nearCross(z)) continue;
-    mats.push(m4(53.6, 0, z, 0, 0, 0), m4(66.4, 0, z + 10, 0, Math.PI, 0), m4(-3.4, 0, z + 6, 0, Math.PI, 0), m4(-16.6, 0, z + 16, 0, 0, 0));
-    obstacles.push({ x: 53.6, z, r: 0.2 }, { x: 66.4, z: z + 10, r: 0.2 }, { x: -3.4, z: z + 6, r: 0.2 }, { x: -16.6, z: z + 16, r: 0.2 });
+    // ogni lampione controlla la propria posizione: quelli che cadrebbero sulla carreggiata agli incroci vengono saltati
+    const lamps = [[53.6, z, 0], [66.4, z + 10, Math.PI], [-3.4, z + 6, Math.PI], [-16.6, z + 16, 0]];
+    for (const [lx, lz, ly] of lamps) {
+      if (onRoad(lx, lz, 1.2)) continue;
+      mats.push(m4(lx, 0, lz, 0, ly, 0));
+      obstacles.push({ x: lx, z: lz, r: 0.2 });
+    }
   }
   instanced(geo, M(0x2d3a3a, { roughness: 0.5, flatShading: true }), mats);
 }
@@ -1750,10 +1760,19 @@ batch("bin", mergeGeos([[new THREE.CylinderGeometry(0.3, 0.26, 0.9, 10), m4(0, 0
 batch("paint", B(1, 1, 1), flatMat({ color: 0xf4f4f4 }));
 const GREENS = [0x3f9b3a, 0x4fb33f, 0x2f8a3c, 0x5cbf4a, 0x6abf3c];
 const FLOWERS = [0xff4fa3, 0xffd23f, 0xff7a3d, 0xffffff, 0xb388ff, 0xe63946, 0x22e1ff];
+// true se il punto cade sulla carreggiata (più un margine): lì non si piantano alberi
+function onRoad(x, z, m = 0) {
+  return ROADS_NS.some(r => Math.abs(x - r.x) < ROAD_W / 2 + m && Math.abs(z) < 250 + m) ||
+    ROADS_EW.some(rz => Math.abs(z - rz) < 5 + m && x > EW_SPAN[0] - m && x < EW_SPAN[1] + m);
+}
+// ritorna false se l'albero cadrebbe sulla strada e quindi non viene messo
 function addTree(x, z, s) {
   const m = m4(x, 0, z, 0, rr(0, TAU), 0, s || rr(0.85, 1.2));
-  put1("trunk", m, pick([0x8c6c48, 0x9a7b56, 0x7a5c3e])); put1("crown", m, pick(GREENS));
+  const trunkCol = pick([0x8c6c48, 0x9a7b56, 0x7a5c3e]), crownCol = pick(GREENS);   // estratti comunque, così il seme resta lo stesso
+  if (onRoad(x, z, 1.2)) return false;
+  put1("trunk", m, trunkCol); put1("crown", m, crownCol);
   obstacles.push({ x, z, r: 0.35 });
+  return true;
 }
 function flowersAround(x, z, r, n) {
   for (let i = 0; i < (n || 8); i++) { const a = i / (n || 8) * TAU + rr(-0.2, 0.2); put1("flower", m4(x + Math.cos(a) * r, 0.16, z + Math.sin(a) * r), pick(FLOWERS)); }
@@ -1897,7 +1916,7 @@ function garden(Z, x0, x1, z0, z1, grass) {
   for (const tx of cols) for (let z = z0 + 4; z < z1 - 2; z += rr(8, 11)) {
     if (fnt && Math.abs(z - mz) < 5.5 && Math.abs(tx - cx) < 5) continue;
     const x = tx + rr(-0.8, 0.8);
-    addTree(x, z); if (rnd() < 0.6) flowersAround(x, z, 1.4);
+    const placed = addTree(x, z); if (rnd() < 0.6 && placed) flowersAround(x, z, 1.4);
   }
   // panchine sul bordo verso il passaggio, rivolte verso chi passa
   const bx = Z.toLane < 0 ? x0 + 0.6 : x1 - 0.6, bry = Z.toLane * Math.PI / 2;
@@ -2169,7 +2188,8 @@ BLOCKS.forEach(([b0, b1]) => {
     const [lo, hi] = backSpan(xa, xb, b0 + 1, b1 - 1);
     zones.push({ x0: lo + 0.3, x1: hi - 0.3, b0, b1, alley: true, xa, xb });
   }
-  if (b0 !== -175) { const [, hi] = backSpan(-195, -103, b0 + 1, b1 - 1, true); zones.push({ x0: Math.max(-194, leftEdge(b0) + 2, leftEdge(b1) + 2), x1: hi - 0.3, b0, b1 }); }
+  if (b0 !== -175) { const [, hi] = backSpan(-195, -103, b0 + 1, b1 - 1, true); // la zona non deve attraversare Alton Road (x -184.5..-175.5): parte dal marciapiede est, con 2 di margine
+  zones.push({ x0: Math.max(ROADS_NS[0].x + ROAD_W / 2 + 2, leftEdge(b0) + 2, leftEdge(b1) + 2), x1: hi - 0.3, b0, b1 }); }
 });
 const ZK = ["giardino", "mercato", "giochi", "food", "parcheggio", "campetto"];
 const FITS = { giardino: 3, mercato: 4.6, food: 7, giochi: 8, parcheggio: 5.4, campetto: 15.5 };
