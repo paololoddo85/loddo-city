@@ -359,6 +359,7 @@
       <h3>Novità</h3>
       <div class="changes">
         <p><b>1.34.0</b> · Costa più realistica: la linea di costa è ora morbida, con una baia a ovest e una lingua di terra più sporgente, come un'isola vera. L'auto non può più entrare in acqua: si ferma sulla sabbia prima del mare.</p>
+        <p><b>1.37.0</b> · Le <b>casette del molo sono aperte</b>: ai Churros e all'Hot Dog ordini il cibo e finisce nello zaino (premi <kbd>E</kbd> davanti al banco); al banco Souvenir compri ricordini da regalare agli amici.</p>
         <p><b>1.36.0</b> · Nuovo <b>Molo Luna Park</b> nel mare, a est della spiaggia: un molo di legno con rampa dalla sabbia, casette colorate in stile San Francisco e tre <b>giostre</b> da fare davvero. Premi <kbd>E</kbd> vicino a una giostra per salire (la giostra gira e tu con lei, poi scendi all'uscita): <b>giostra</b> $5, <b>ruota panoramica</b> $8, <b>tazze</b> $4. Sulla minimappa lo trovi con 🎡.</p>
         <p><b>1.35.0</b> · Nuovo <b>porto</b> a est della spiaggia: un bacino protetto da una diga, con passerella, pontili, capitaneria (con l'insegna PORTO) e barche ormeggiate ai posti. Sulla minimappa lo trovi con l'ancora ⚓. Le barche entrano e escono solo dal varco e non attraversano diga e pontili.</p>
         <p><b>1.33.0</b> · La mappa è ora un'<b>isola vera</b>: la costa è irregolare su tutti i lati (baie a ovest, una punta con il cimitero a nord, spiaggia tutt'intorno). La minimappa mostra la forma dell'isola nel mare.</p>
@@ -435,7 +436,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.36.0",GAME_DATE = "9 dicembre 2026";
+const GAME_VERSION = "1.37.0",GAME_DATE = "9 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1375,6 +1376,18 @@ for (let i = 0; i < 5; i++) {   // le barche in mare aperto, fuori dal porto
   booth(150, 156, 1, 0xff9fbf, 0x7b2ff7, "Churros");
   booth(150, 184, -1, 0x7fd8d0, 0xe63946, "Souvenir");
   booth(208, 184, -1, 0xffc46b, 0x2a9d8f, "Hot Dog");
+  // le casette sono attive: davanti a ognuna premi E. Il cibo si ordina e arriva nello zaino; i souvenir vanno nello zaino
+  const sell = (e, n, p) => ({ label: `${e} ${n} (${usd(p)})`, run: () => {
+    const sv = { e, n, from: state.travel ? DESTS[state.travel].name : "Miami Beach" };
+    if (!bagRoom({ id: "souvenir", sv })) { log(FULL); return; }
+    if (spend(p)) { state.souvenirs.push(sv); bagAdd({ id: "souvenir", sv }); need("fun", 6); log(`Nello zaino: ${e} ${n}. Puoi regalarlo a un amico!`); }
+  } });
+  cityHotspots.push({ x: 150, z: 159.2, r: 2.4, name: "Churros del molo", icon: "🥨", desc: "Churros caldi, con zucchero e cannella: li ordini e li mangi dallo zaino.",
+    actions: () => [{ label: `🥨 Churros (${usd(3)})`, run: () => orderDish(3, "🥨", "Churros", "Mangia", { hunger: 12, fun: 6, min: 8, text: "Churros caldi con cioccolato: deliziosi!" }, "Churros caldi, con zucchero e cannella.") }] });
+  cityHotspots.push({ x: 208, z: 180.8, r: 2.4, name: "Hot Dog", icon: "🌭", desc: "Hot dog con senape e cipolla, sul molo col vento del mare.",
+    actions: () => [{ label: `🌭 Hot dog (${usd(4)})`, run: () => orderDish(4, "🌭", "Hot dog", "Mangia", { hunger: 18, fun: 3, min: 10, text: "Hot dog con senape: un pasto vero!" }, "Hot dog con senape e cipolla.") }] });
+  cityHotspots.push({ x: 150, z: 180.8, r: 2.4, name: "Souvenir del molo", icon: "🎁", desc: "Ricordini del molo da portare a casa o da regalare agli amici.",
+    actions: () => [sell("🌴", "Cartolina del molo", 2), sell("🐚", "Conchiglia dorata", 6), sell("🎡", "Magnete Luna Park", 4)] });
 }
 
 // ---- Giostre sul molo ----
@@ -1548,6 +1561,51 @@ function spawnCar(axis, lane, pos, dir, sp) { cars.push({ g: buildCar(pick(CAR_C
 for (let i = 0; i < 4; i++) { spawnCar("z", 63, -240 + i * 125, -1, rr(7, 10)); spawnCar("z", 57, -200 + i * 125, 1, rr(7, 10)); }
 for (const X of [-10, -90]) for (let i = 0; i < 2; i++) { spawnCar("z", X + 3, -150 + i * 250, -1, rr(9, 12)); spawnCar("z", X - 3, -50 + i * 250, 1, rr(9, 12)); }
 for (const Z of [-90, 0, 90]) { spawnCar("x", Z + 2.5, -150, 1, rr(8, 11)); spawnCar("x", Z - 2.5, 0, -1, rr(8, 11)); }
+
+// ---- traffico ordinato: parcheggi a bordo strada e parcheggio multipiano ----
+// le auto non compaiono né scompaiono a caso: ai bordi della città fanno inversione a U, e quelle che entrano
+// nel parcheggio spariscono dentro e riescono dal cancello opposto, sulla loro corsia
+const BAYS = [   // posti a bordo strada: lane = corsia, pos = dove si ferma, side = lato del marciapiede
+  { lane: 63, pos: -150, side: 1 }, { lane: 57, pos: -60, side: -1 }, { lane: 63, pos: 40, side: 1 }, { lane: 57, pos: 150, side: -1 },
+  { lane: -87, pos: -200, side: 1 }, { lane: -93, pos: 70, side: -1 }, { lane: -7, pos: -120, side: 1 }, { lane: -13, pos: 120, side: -1 }
+];
+for (const b of BAYS) for (const e of [-4, 4]) floorRect(b.lane - 1.4, b.lane + 1.4, b.pos + e - 0.12, b.pos + e + 0.12, M(0xf4f4f4), 0.05);
+let exitingPeds = [];   // chi scende dall'auto in sosta: se ne va dopo un po'
+function buildGarage() {
+  const G = GARAGE, cx = (G.x0 + G.x1) / 2, cz = (G.z0 + G.z1) / 2, W = G.x1 - G.x0, L = G.z1 - G.z0, H = G.floors * G.fh;
+  const conc = 0xd9d4c7, wall = 0xf1ead9;
+  for (let k = 1; k <= G.floors; k++) add(B(W, 0.4, L), conc, cx, k * G.fh, cz);          // solette e tetto; il piano terra è aperto
+  for (const x of [G.x0 + 0.5, G.x1 - 0.5]) for (const z of [G.z0 + 0.5, cz, G.z1 - 0.5]) add(B(0.8, H, 0.8), wall, x, H / 2, z);
+  for (let k = 1; k < G.floors; k++) for (const x of [G.x0 + 0.15, G.x1 - 0.15]) add(B(0.25, 1.1, L), wall, x, k * G.fh + 0.55, cz);
+  for (let lvl = 0; lvl < G.floors; lvl++) for (let z = G.z0 + 3; z < G.z1 - 2; z += 3.6) {   // auto parcheggiate ai piani (solo decorazione)
+    if (Math.random() < 0.45) continue;
+    const c = buildCar(CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)], false);
+    c.position.set(cx, lvl * G.fh + (lvl ? 0.2 : 0), z); scene.add(c);
+  }
+  const cv = makeCanvas(256, 64, g => { g.fillStyle = "#1d3557"; g.fillRect(0, 0, 256, 64); g.fillStyle = "#ffe74c"; g.font = "bold 36px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("PARCHEGGIO", 128, 34); });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5), new THREE.MeshBasicMaterial({ map: texFrom(cv, 1, 1) }));
+  sign.position.set(G.x1 + 0.2, H + 1.8, cz); sign.rotation.y = Math.PI / 2; scene.add(sign);
+}
+buildGarage();
+// centro della carreggiata della corsia (per fare l'inversione a U sulla corsia opposta)
+function carCenter(c) { return c.axis === "z" ? Math.round(c.lane / 10) * 10 : Math.round(c.lane / 90) * 90; }
+// l'auto che esce dal parcheggio riparte dal cancello opposto, sulla corsia del suo senso di marcia
+function leaveGarage(c) {
+  c.inGarage = false; c.g.visible = true;
+  c.pos = c.dir > 0 ? GARAGE.gateS : GARAGE.gateN;
+  c.lane = GARAGE.x1 - 0.5; c.laneTo = c.dir > 0 ? -93 : -87; c.v = 0;
+}
+// chi è alla sosta scende: uno o due passeggeri escono dalla portiera e si allontanano sul marciapiede
+function sendOut(b) {
+  const n = Math.random() < 0.5 ? 1 : 2;
+  for (let i = 0; i < n; i++) {
+    const hide = 1.2 + i * 0.6;
+    const p = addPed({ direct: true, speed: 2.4, look: randLook(), timer: hide,
+      pick: () => ({ x: b.lane + b.side * 5.5, z: b.pos + (Math.random() * 16 - 8), dwell: [0, 0.5] }) });
+    p.g.position.set(b.lane + b.side * 1.6, 0, b.pos + (i ? -1.2 : 1.2));
+    p.g.visible = false; p.hideT = hide; p.exitT = 30; exitingPeds.push(p);
+  }
+}
 
 // ================= GIOCATORE E ABITANTI =================
 function makeHuman(o) {
@@ -2358,7 +2416,7 @@ function onRoad(x, z) {
 }
 function carNear(x, z) {
   for (const c of cars) {
-    if (c.parked) continue;
+    if (c.parked || c.inGarage) continue;
     const s = c.driven ? Math.abs(c.speed || 0) : c.v;
     if (s > 1 && Math.hypot(c.g.position.x - x, c.g.position.z - z) < 10) return true;
   }
@@ -5049,36 +5107,83 @@ let elapsed = 0;
 
 function updateCars(dt) {
   const list = activeCars();
-  const stops = list.filter(o => o.parked || o.driven).map(o => o.g.position);
+  const stops = list.filter(o => (o.parked || o.driven || o.bayPark) && !o.inGarage).map(o => o.g.position);
   if (world === OUTDOOR && !driving) stops.push(player.position);
   if (world === OUTDOOR) for (const p of peds) if (p.onRoad && !p.hidden) stops.push(p.g.position);   // le auto si fermano per chi attraversa
   for (const c of list) {
     if (c.driven) { driveCar(c, dt); continue; }
     if (c.parked) continue;
+    if (c.inGarage) { if ((c.gT -= dt) <= 0) leaveGarage(c); continue; }
+    // cambio di corsia morbido: ingresso nel parcheggio, inversione a U
+    if (c.laneTo !== undefined) {
+      c.lane += (c.laneTo - c.lane) * Math.min(1, dt * 2.5);
+      if (Math.abs(c.laneTo - c.lane) < 0.02) { c.lane = c.laneTo; c.laneTo = undefined; }
+    }
+    if (c.enteringGarage && c.lane < GARAGE.x1 - 0.5) {          // è dentro: sparisce finché non riesce
+      c.enteringGarage = false; c.inGarage = true; c.laneTo = undefined; c.g.visible = false; c.gT = 6 + Math.random() * 10;
+      continue;
+    }
+    if (c.turning && c.laneTo === undefined) { c.turning = false; c.dir = -c.dir; }   // inversione finita: riparte nell'altro senso
     const hx = c.axis === "x" ? c.dir : 0, hz = c.axis === "z" ? c.dir : 0;
     const cx = c.axis === "x" ? c.pos : c.lane, cz = c.axis === "z" ? c.pos : c.lane;
-    let target = c.sp;
+    // fine strada: inversione a U sul posto, così l'auto non salta da un capo all'altro
+    const [lo, hi] = c.axis === "z" ? [-246, 246] : [-190, 44];
+    if (!c.turning && !c.enteringGarage && !c.bay && (c.dir > 0 ? c.pos > hi : c.pos < lo)) {
+      c.pos = c.dir > 0 ? hi : lo; c.turning = true; c.v = 0;
+      c.turnFrom = c.lane; c.turnTo = 2 * carCenter(c) - c.lane; c.laneTo = c.turnTo;
+    }
+    const ahead = q => (q - c.pos) * c.dir;   // distanza davanti all'auto, nel suo senso di marcia
+    c.bayCool = Math.max(0, (c.bayCool || 0) - dt);
+    // sosta: l'auto sceglie un posto libero sulla sua corsia
+    if (c.axis === "z" && !c.turning && !c.bay && !c.enteringGarage && c.bayCool <= 0) {
+      const b = BAYS.find(b => !b.busy && b.lane === c.lane && ahead(b.pos) > 0.5 && ahead(b.pos) < 12);
+      if (b) { if (Math.random() < 0.5) { c.bay = b; b.busy = true; } else c.bayCool = 12; }
+    }
+    if (c.bay && !c.bayPark) {
+      const d = ahead(c.bay.pos);
+      if (d < -1) { c.bay.busy = false; c.bay = null; c.bayCool = 12; }          // ha perso il posto
+      else if (d < 0.3) { c.pos = c.bay.pos; c.v = 0; c.bayPark = true; c.bayT = 10 + Math.random() * 8; sendOut(c.bay); }
+    }
+    if (c.bayPark) {
+      c.bayT -= dt;
+      if (c.bayT <= 0) { c.bayPark = false; c.bay.busy = false; c.bay = null; c.bayCool = 12; }
+    }
+    // parcheggio multipiano: sul Washington, se il cancello è vicino, a volte si entra
+    if (c.axis === "z" && c.lane > -95 && c.lane < -85 && !c.turning && !c.bay && !c.enteringGarage) {
+      const d = ahead(c.dir > 0 ? GARAGE.gateN : GARAGE.gateS);
+      if (d > 0 && d < 14) {
+        if (c.gDecision === undefined) c.gDecision = Math.random() < 0.45;
+        if (c.gDecision) { c.gDecision = null; c.enteringGarage = true; c.laneTo = GARAGE.x1 - 7; }
+      } else c.gDecision = undefined;
+    }
+    let target = c.turning || c.bayPark ? 0 : Math.abs(c.sp);
+    if (c.bay && !c.bayPark) target = Math.min(target, Math.max(0, ahead(c.bay.pos) * 1.5));   // frena dolce sul posto
     for (const sp of stops) {
       const rx = sp.x - cx, rz = sp.z - cz;
       const along = rx * hx + rz * hz, lat = Math.abs(rx * hz - rz * hx);
       if (along > 0 && along < 11 && lat < 2.8) target = 0;
     }
     for (const o of list) {
-      if (o === c || o.parked || o.driven || o.axis !== c.axis || o.lane !== c.lane) continue;
+      if (o === c || o.parked || o.driven || o.inGarage || o.axis !== c.axis || o.lane !== c.lane) continue;
       const gap = (o.pos - c.pos) * c.dir;
       if (gap > 0 && gap < 11) target = 0;
     }
     c.v += (target - c.v) * Math.min(1, dt * 3);
     c.pos += c.dir * c.v * dt;
-    if (c.axis === "z") { if (c.pos > 255) c.pos = -255; if (c.pos < -255) c.pos = 255; }
-    else { if (c.pos > 50) c.pos = -195; if (c.pos < -195) c.pos = 50; }
     c.g.position.set(c.axis === "x" ? c.pos : c.lane, 0, c.axis === "z" ? c.pos : c.lane);
-    c.g.rotation.y = Math.atan2(-hz, hx);
+    const spin = c.turning ? Math.PI * Math.min(1, Math.abs(c.lane - c.turnFrom) / Math.abs(c.turnTo - c.turnFrom)) : 0;
+    c.g.rotation.y = Math.atan2(-hz, hx) + spin;
   }
   // le auto del turno di pattuglia, ripartite, escono di scena quando sono lontane dal giocatore
   if (world === OUTDOOR) for (let k = cars.length - 1; k >= 0; k--) {
     const c = cars[k];
-    if (c.leaving && Math.hypot(c.g.position.x - player.position.x, c.g.position.z - player.position.z) > 160) { cars.splice(k, 1); scene.remove(c.g); }
+    if (c.leaving && Math.hypot(c.g.position.x - player.position.x, c.g.position.z - player.position.z) > 300) { cars.splice(k, 1); scene.remove(c.g); }
+  }
+  // i passeggeri in sosta: compaiono dalla portiera, poi se ne vanno
+  for (let k = exitingPeds.length - 1; k >= 0; k--) {
+    const p = exitingPeds[k];
+    if (p.hideT > 0 && (p.hideT -= dt) <= 0) p.g.visible = true;
+    if ((p.exitT -= dt) <= 0) { removeProp(p); exitingPeds.splice(k, 1); }
   }
 }
 
