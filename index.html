@@ -359,6 +359,7 @@
       <h3>Novità</h3>
       <div class="changes">
         <p><b>1.34.0</b> · Costa più realistica: la linea di costa è ora morbida, con una baia a ovest e una lingua di terra più sporgente, come un'isola vera. L'auto non può più entrare in acqua: si ferma sulla sabbia prima del mare.</p>
+        <p><b>1.35.0</b> · Nuovo <b>porto</b> a est della spiaggia: un bacino protetto da una diga, con passerella, pontili, capitaneria (con l'insegna PORTO) e barche ormeggiate ai posti. Sulla minimappa lo trovi con l'ancora ⚓. Le barche entrano e escono solo dal varco e non attraversano diga e pontili.</p>
         <p><b>1.33.0</b> · La mappa è ora un'<b>isola vera</b>: la costa è irregolare su tutti i lati (baie a ovest, una punta con il cimitero a nord, spiaggia tutt'intorno). La minimappa mostra la forma dell'isola nel mare.</p>
         <p><b>1.32.0</b> · Ambientazione su un'isola: Miami Beach è circondata dal mare su tutti i lati, e il bordo della mappa è davvero mare. Se ci sbatti contro, il gioco te lo ricorda. L'unica via per lasciare l'isola è l'aeroporto.</p>
         <p><b>1.31.0</b> · Nuovo bottone <b>👁 Prima persona</b> (o tasto <b>V</b>): vedi la città con gli occhi del personaggio, sia a piedi sia al volante. Il bottone torna a <b>🎥 Terza persona</b>. Su barche e da seduti resta la visuale normale.</p>
@@ -433,7 +434,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.34.0",GAME_DATE = "9 dicembre 2026";
+const GAME_VERSION = "1.35.0",GAME_DATE = "9 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1240,15 +1241,51 @@ for (let i = 0; i < 16; i++) {
   clouds.push(g);
 }
 const yachts = [];
-for (let i = 0; i < 5; i++) {
-  const g = new THREE.Group(); g.position.set(rr(175, 260), 0, rr(-180, 180)); g.rotation.y = rr(0, TAU); scene.add(g);
+function makeYacht(x, z, ry) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
   add(B(10, 1.2, 3.2), 0xffffff, 0, 0.4, 0, g);
   add(B(2.26, 1.2, 2.26), 0xffffff, 5, 0.4, 0, g).rotation.y = Math.PI / 4;
   add(B(10.05, 0.22, 3.25), pick([0x22e1ff, 0xff4fa3, 0x1d3557]), 0, 0.05, 0, g);
   add(B(4.5, 1.1, 2.4), 0xffffff, -0.5, 1.55, 0, g);
   add(B(4.6, 0.38, 2.45), GLASS_DARK, -0.5, 1.7, 0, g);
   add(B(2.5, 0.8, 2), 0xffffff, -0.8, 2.5, 0, g);
-  yachts.push({ g, ph: rr(0, TAU), heading: g.rotation.y, speed: 0 });
+  const y = { g, ph: rr(0, TAU), heading: g.rotation.y, speed: 0 };
+  yachts.push(y);
+  return y;
+}
+// ---- Porto: bacino protetto da una diga a est della spiaggia, con passerella, pontili e posti barca ----
+const HARBOR = { x0: 165, x1: 228, z0: 62, z1: 128 };   // il bacino: a ovest è aperto verso la spiaggia
+const harborSolids = [];                                // muri, pontili e capitaneria: anche le barche ci sbattono
+const inHarbor = (x, z) => x > HARBOR.x0 - 8 && x < HARBOR.x1 + 8 && z > HARBOR.z0 - 8 && z < HARBOR.z1 + 8;
+for (let i = 0; i < 5; i++) {   // le barche in mare aperto, fuori dal porto
+  let x, z; do { x = rr(175, 260); z = rr(-180, 180); } while (inHarbor(x, z));
+  makeYacht(x, z, rr(0, TAU));
+}
+{
+  const wallCol = 0xe9e4da, deckCol = 0xc89b6d, roofCol = 0xd9534f;   // cemento della diga, legno dei pontili, tetto rosso
+  const block = (x0, x1, z0, z1, col, h) => {
+    add(B(x1 - x0, h, z1 - z0), col, (x0 + x1) / 2, h / 2, (z0 + z1) / 2);
+    const s = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h };
+    solids.push(s); harborSolids.push(s);
+  };
+  // la diga: nord, sud e est, con il varco (l'imboccatura) tra z 88 e z 102
+  block(HARBOR.x0, HARBOR.x1, HARBOR.z0 - 2, HARBOR.z0, wallCol, 1.6);
+  block(HARBOR.x0, HARBOR.x1, HARBOR.z1, HARBOR.z1 + 2, wallCol, 1.6);
+  block(HARBOR.x1, HARBOR.x1 + 2, HARBOR.z0 - 2, 88, wallCol, 1.6);
+  block(HARBOR.x1, HARBOR.x1 + 2, 102, HARBOR.z1 + 2, wallCol, 1.6);
+  // passerella centrale, con i pontili che scendono ai posti barca
+  block(166, 210, 94, 96, deckCol, 0.6);
+  for (const fx of [170, 182, 194, 206]) {
+    block(fx - 0.5, fx + 0.5, 84, 94, deckCol, 0.6);   // pontile nord
+    block(fx - 0.5, fx + 0.5, 96, 104, deckCol, 0.6);  // pontile sud
+  }
+  // capitaneria all'angolo nord-est, con tetto rosso e insegna
+  block(216, 224, 62, 70, wallCol, 3.2);
+  add(B(9, 0.5, 9), roofCol, 220, 3.45, 66);
+  const sign = neonSign("PORTO", 0x22e1ff, 8);
+  sign.position.set(220, 2.6, 70.3); scene.add(sign);
+  // le barche ormeggiate ai posti (a 90° rispetto alla riva: la prua guarda il varco)
+  for (const [x, z] of [[176, 80], [200, 80], [188, 110], [212, 110]]) makeYacht(x, z, Math.PI / 2);
 }
 
 // ---- Delfini e squali: nuotano in cerchio nel mare aperto (solo decorativi, nessuna collisione) ----
@@ -2412,6 +2449,13 @@ places.forEach(pl => {
   document.body.appendChild(pl.label);
   OUTDOOR.labels.push({ el: pl.label, x: pl.x, y: (pl.top || 3) + 1.5, z: pl.z, max: 110 });
 });
+// etichetta del porto, come quelle dei luoghi
+{
+  const el = document.createElement("div");
+  el.className = "label"; el.textContent = "⚓ Porto di South Beach";
+  document.body.appendChild(el);
+  OUTDOOR.labels.push({ el, x: 197, y: 6, z: 56, max: 110 });
+}
 
 // ================= PASSAGGIO NEL MURALE =================
 // Il murale tramonto più vicino a Casa è una porta senza porta: ci si passa attraverso premendo verso la parete.
@@ -4367,6 +4411,7 @@ function drawMinimap() {
     mctx.lineWidth = 0.8; mctx.strokeStyle = "#1b1640"; mctx.stroke();
     mctx.fillStyle = "#1b1640"; mctx.fillText(PLACE_ICON[pl.id] || "•", px, pz + 0.5);
   });
+  mctx.fillText("⚓", mapX(197), mapZ(95) + 0.5);   // il porto, a est della spiaggia
   npcs.forEach(n => { mctx.fillStyle = n.friend ? "#ff4fa3" : "#ffffff"; mctx.beginPath(); mctx.arc(mapX(n.g.position.x), mapZ(n.g.position.z), 1.8, 0, TAU); mctx.fill(); });
   drawPatrolPoints();
   drawArrow(mapX(player.position.x), mapZ(player.position.z));
@@ -4975,7 +5020,9 @@ function steerBoat(b, dt) {
 // muove la barca in avanti (o indietro) e si ferma davanti a un'altra barca o al bordo del mare
 function moveBoat(b, dt) {
   const a = b.heading, nx = b.g.position.x + Math.cos(a) * b.speed * dt, nz = b.g.position.z - Math.sin(a) * b.speed * dt;
-  if (nx < BOAT_MIN_X || nx > BOAT_MAX_X || Math.abs(nz) > BOAT_MAX_Z || yachts.some(o => o !== b && Math.hypot(o.g.position.x - nx, o.g.position.z - nz) < 9)) {
+  // nel porto la barca non attraversa diga e pontili: passa solo dal varco
+  const onHarbor = harborSolids.some(s => Math.abs(nx - s.x) < s.w / 2 + 3 && Math.abs(nz - s.z) < s.d / 2 + 3);
+  if (nx < BOAT_MIN_X || nx > BOAT_MAX_X || Math.abs(nz) > BOAT_MAX_Z || onHarbor || yachts.some(o => o !== b && Math.hypot(o.g.position.x - nx, o.g.position.z - nz) < 9)) {
     b.speed = 0; return;
   }
   const onMe = player.onBoat === b, l = onMe ? localOf(b, player.position.x, player.position.z) : null;
