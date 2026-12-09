@@ -359,6 +359,7 @@
       <h3>Novità</h3>
       <div class="changes">
         <p><b>1.34.0</b> · Costa più realistica: la linea di costa è ora morbida, con una baia a ovest e una lingua di terra più sporgente, come un'isola vera. L'auto non può più entrare in acqua: si ferma sulla sabbia prima del mare.</p>
+        <p><b>1.36.0</b> · Nuovo <b>Molo Luna Park</b> nel mare, a est della spiaggia: un molo di legno con rampa dalla sabbia, casette colorate in stile San Francisco e tre <b>giostre</b> da fare davvero. Premi <kbd>E</kbd> vicino a una giostra per salire (la giostra gira e tu con lei, poi scendi all'uscita): <b>giostra</b> $5, <b>ruota panoramica</b> $8, <b>tazze</b> $4. Sulla minimappa lo trovi con 🎡.</p>
         <p><b>1.35.0</b> · Nuovo <b>porto</b> a est della spiaggia: un bacino protetto da una diga, con passerella, pontili, capitaneria (con l'insegna PORTO) e barche ormeggiate ai posti. Sulla minimappa lo trovi con l'ancora ⚓. Le barche entrano e escono solo dal varco e non attraversano diga e pontili.</p>
         <p><b>1.33.0</b> · La mappa è ora un'<b>isola vera</b>: la costa è irregolare su tutti i lati (baie a ovest, una punta con il cimitero a nord, spiaggia tutt'intorno). La minimappa mostra la forma dell'isola nel mare.</p>
         <p><b>1.32.0</b> · Ambientazione su un'isola: Miami Beach è circondata dal mare su tutti i lati, e il bordo della mappa è davvero mare. Se ci sbatti contro, il gioco te lo ricorda. L'unica via per lasciare l'isola è l'aeroporto.</p>
@@ -434,7 +435,7 @@ const state = { money: 150, hasHome: false, job: null, food: 0, console: false, 
   day: 1, time: 8 * 60, energy: 100, hunger: 90, hygiene: 100, fun: 70, workedToday: false,
   phone: null, chats: {}, unread: 0, msgDay: {}, best: {}, souvenirs: [], photos: [], travel: null, bag: [], chest: [] };
 // ================= VERSIONE E PAGINA DELLE REGOLE =================
-const GAME_VERSION = "1.35.0",GAME_DATE = "9 dicembre 2026";
+const GAME_VERSION = "1.36.0",GAME_DATE = "9 dicembre 2026";
 document.querySelectorAll(".gameVer").forEach(el => { el.textContent = "v" + GAME_VERSION; });
 document.getElementById("gameDate").textContent = GAME_DATE;
 document.getElementById("gameVerLong").textContent = GAME_VERSION;
@@ -1012,6 +1013,10 @@ places.forEach(pl => {
 });
 
 // ---- Riempimento isolati con hotel art déco e grattacieli ----
+// parcheggio multipiano sul lato ovest di Washington Ave: le auto ci entrano, spariscono dentro e riescono dall'altro cancello
+const GARAGE = { x0: -124, x1: -103, z0: -84, z1: -36, floors: 5, fh: 4.2, gateN: -74, gateS: -46 };
+(reserved.washW = reserved.washW || []).push([GARAGE.z0 - 2, GARAGE.z1 + 2]);
+solids.push({ x: (GARAGE.x0 + GARAGE.x1) / 2, z: (GARAGE.z0 + GARAGE.z1) / 2, w: GARAGE.x1 - GARAGE.x0, d: GARAGE.z1 - GARAGE.z0, h: GARAGE.floors * GARAGE.fh });
 let hotelIdx = 0;
 for (const sn in STRIPS) for (const [b0, b1] of BLOCKS) {
   let zc = b0 + 1;
@@ -1240,6 +1245,58 @@ for (let i = 0; i < 16; i++) {
   }
   clouds.push(g);
 }
+// ---- Molo Luna Park: un molo di legno nel mare, a est della spiaggia, con giostre da farsi (stile San Francisco) ----
+const PIER = { x0: 136, x1: 236, z0: 150, z1: 190, deck: 1.0 };   // la rampa parte dalla sabbia (x 136) e sale fino al ponte
+const onPier = (x, z) => x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1;
+// altezza del molo sotto i piedi (null se non si è sul molo): rampa dalla sabbia fino al ponte
+const pierY = (x, z) => !onPier(x, z) ? null : x < 144 ? 0.03 + (x - PIER.x0) / 8 * (PIER.deck - 0.03) : PIER.deck;
+// giostre: si sale con E (si paga). Girano sempre; quando sei a bordo giri con loro per un po', poi scendi all'uscita
+const RIDES = [];
+let riding = null;   // { rd, i, t }: la giostra su cui sei, il posto che hai preso e il tempo di giro
+function nearestRide() {
+  let best = null, bd = Infinity;
+  for (const rd of RIDES) {
+    const d = Math.hypot(player.position.x - rd.cx, player.position.z - rd.cz);
+    if (d < rd.reach && d < bd) { bd = d; best = rd; }
+  }
+  return best;
+}
+function boardRide(rd) {
+  if (riding || !spend(rd.cost)) return;
+  // ti siedi sul posto più vicino a dove sei: la giostra gira già
+  let i = 0, bd = Infinity;
+  for (let k = 0; k < rd.seats; k++) {
+    const s = rd.seat(k, elapsed), d = Math.hypot(s.x - player.position.x, s.y - player.position.y, s.z - player.position.z);
+    if (d < bd) { bd = d; i = k; }
+  }
+  riding = { rd, i, t: 0 };
+  P.pose = "sit";
+  log(rd.start);
+}
+function updateRide(dt) {   // ti muove con il posto che hai preso (la giostra è già stata animata)
+  const R = riding;
+  if (!paused) R.t += dt;
+  const s = R.rd.seat(R.i, elapsed);
+  player.position.set(s.x, s.y, s.z);
+  player.rotation.y = s.ry;
+  if (R.t >= R.rd.dur) endRide();
+}
+function endRide() {
+  const rd = riding.rd;
+  riding = null;
+  P.pose = null; player.rotation.set(0, 0, 0);
+  player.position.set(rd.exit.x, PIER.deck, rd.exit.z);
+  act({ fun: rd.fun, energy: rd.energy, min: rd.min, text: rd.end });
+}
+// un'asta (palo, gamba del traliccio) tra due punti
+function pierRod(p, q, r, col) {
+  const a = new THREE.Vector3(p[0], p[1], p[2]), b = new THREE.Vector3(q[0], q[1], q[2]);
+  const m = add(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 6), col, 0, 0, 0);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  return m;
+}
+
 const yachts = [];
 function makeYacht(x, z, ry) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
@@ -1258,7 +1315,7 @@ const HARBOR = { x0: 165, x1: 228, z0: 62, z1: 128 };   // il bacino: a ovest è
 const harborSolids = [];                                // muri, pontili e capitaneria: anche le barche ci sbattono
 const inHarbor = (x, z) => x > HARBOR.x0 - 8 && x < HARBOR.x1 + 8 && z > HARBOR.z0 - 8 && z < HARBOR.z1 + 8;
 for (let i = 0; i < 5; i++) {   // le barche in mare aperto, fuori dal porto
-  let x, z; do { x = rr(175, 260); z = rr(-180, 180); } while (inHarbor(x, z));
+  let x, z; do { x = rr(175, 260); z = rr(-180, 180); } while (inHarbor(x, z) || onPier(x, z));
   makeYacht(x, z, rr(0, TAU));
 }
 {
@@ -1286,6 +1343,119 @@ for (let i = 0; i < 5; i++) {   // le barche in mare aperto, fuori dal porto
   sign.position.set(220, 2.6, 70.3); scene.add(sign);
   // le barche ormeggiate ai posti (a 90° rispetto alla riva: la prua guarda il varco)
   for (const [x, z] of [[176, 80], [200, 80], [188, 110], [212, 110]]) makeYacht(x, z, Math.PI / 2);
+}
+
+{ // il molo: ponte di legno, rampa dalla sabbia, pali nel mare, parapetti (si cammina solo sul molo, non si cade in mare)
+  const { x0, x1, z0, z1, deck } = PIER, cz = (z0 + z1) / 2, W = z1 - z0;
+  const woodCv = makeCanvas(64, 64, g => { g.fillStyle = "#b08158"; g.fillRect(0, 0, 64, 64); g.fillStyle = "rgba(0,0,0,.2)"; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 64, 1.5); noise(g, 64, 64, 300, 0.12); });
+  const deckMat = new THREE.MeshStandardMaterial({ map: texFrom(woodCv, 16, 4), roughness: 0.95 });
+  const rail = 0xf4efe6;
+  add(B(x1 - 144, 0.25, W), deckMat, (144 + x1) / 2, deck - 0.125, cz);                       // ponte
+  add(B(8.1, 0.25, W), deckMat, 140, (0.03 + deck) / 2 - 0.125, cz).rotation.z = Math.atan2(deck - 0.03, 8);   // rampa
+  for (let x = 146; x < x1; x += 8) for (const z of [z0 + 2, z1 - 2]) add(new THREE.CylinderGeometry(0.4, 0.4, 4.2, 6), 0x5a4636, x, -1.15, z);
+  for (const z of [z0 + 0.3, z1 - 0.3]) {                                                     // parapetti lungo i due lati
+    add(B(x1 - 144, 0.12, 0.14), rail, (144 + x1) / 2, deck + 1, z);
+    for (let x = 146; x < x1; x += 4) add(B(0.14, 1, 0.14), rail, x, deck + 0.5, z);
+    const s = { x: (144 + x1) / 2, z, w: x1 - 144, d: 0.6, h: 1.2 }; solids.push(s); harborSolids.push(s);   // anche le barche ci sbattono
+  }
+  { const s = { x: x1 - 0.3, z: cz, w: 0.6, d: W, h: 1.2 }; solids.push(s); harborSolids.push(s); add(B(0.14, 1, W), rail, x1 - 0.3, deck + 0.5, cz); }
+  // insegna all'inizio del molo, visibile dalla spiaggia
+  const sign = neonSign("Luna Park", 0xff3cac, 12); sign.position.set(139.4, 6.2, cz); sign.rotation.y = -Math.PI / 2; scene.add(sign);
+  for (const dz of [-5.6, 5.6]) add(B(0.5, 6, 0.5), rail, 139.4, 3, cz + dz);
+  // casette in stile Victoriano (le "painted ladies" di San Francisco), con l'insegna sulla vetrina
+  const booth = (bx, bz, dir, wall, roof, name) => {
+    const g = new THREE.Group(); g.position.set(bx, deck, bz); scene.add(g);
+    add(B(5, 3, 4), wall, 0, 1.5, 0, g);
+    add(B(5.4, 0.3, 4.4), 0xffffff, 0, 3.15, 0, g);
+    add(new THREE.ConeGeometry(3.8, 1.8, 4), roof, 0, 4, 0, g).rotation.y = Math.PI / 4;
+    add(B(3.4, 1.5, 0.1), GLASS_DARK, 0, 1.3, dir * 2.02, g);
+    const s = neonSign(name, 0xffe74c, 4.2); s.position.set(0, 2.55, dir * 2.1); s.rotation.y = dir > 0 ? 0 : Math.PI; g.add(s);
+    solids.push({ x: bx, z: bz, w: 5, d: 4, h: 6 });
+  };
+  booth(150, 156, 1, 0xff9fbf, 0x7b2ff7, "Churros");
+  booth(150, 184, -1, 0x7fd8d0, 0xe63946, "Souvenir");
+  booth(208, 184, -1, 0xffc46b, 0x2a9d8f, "Hot Dog");
+}
+
+// ---- Giostre sul molo ----
+// giostra: cavalli su un anello che gira, sotto una tettoia a cupola
+{
+  const cx = 164, cz = 170, R = 5.2, N = 8, base = PIER.deck + 0.5;
+  add(new THREE.CylinderGeometry(8, 8, 0.5, 28), 0xf4efe6, cx, PIER.deck + 0.25, cz);
+  add(new THREE.CylinderGeometry(0.6, 0.6, 6, 10), 0xffd23f, cx, base + 3, cz);
+  add(new THREE.ConeGeometry(9.2, 2.2, 28), 0xff4fa3, cx, base + 7.7, cz);
+  const seatAt = (i, t) => {
+    const th = i / N * TAU + t * 0.35, bob = 0.12 * Math.sin(t * 2 + i);
+    return { x: cx + R * Math.cos(th), y: base + 0.6 + bob, z: cz + R * Math.sin(th), ry: -th };
+  };
+  const horses = [];
+  for (let k = 0; k < N; k++) {
+    const g = new THREE.Group(); scene.add(g); horses.push(g);
+    const col = [0xff4fa3, 0x22e1ff, 0xffe74c, 0x7cff6b][k % 4];
+    add(B(0.9, 0.8, 2.2), col, 0, 1.1, 0, g);                                            // corpo
+    add(B(0.5, 0.9, 0.6), col, 0, 1.6, 1.2, g);                                          // collo
+    add(B(0.6, 0.45, 0.9), col, 0, 2.05, 1.5, g);                                        // testa
+    for (const lx of [-0.3, 0.3]) for (const lz of [-0.8, 0.8]) add(B(0.18, 0.8, 0.18), 0x3a2e28, lx, 0.4, lz, g);   // zampe
+    add(new THREE.CylinderGeometry(0.08, 0.08, 5.5, 6), 0xd4af37, 0, 2.75, -1.3, g);      // palo che sale alla tettoia
+  }
+  RIDES.push({ name: "Giostra", icon: "🎠", cx, cz, reach: 11, cost: 5, dur: 16, min: 15, fun: 22, energy: -4, seats: N,
+    seat: seatAt, exit: { x: cx, z: cz - 10 },
+    animate: t => horses.forEach((g, k) => { const s = seatAt(k, t); g.position.set(s.x, s.y - 0.6, s.z); g.rotation.y = s.ry; }),
+    start: "Sali sul cavallo: la giostra parte, su e giù tra musica e luci!", end: "Scendi dalla giostra, un po' stordito ma felice. Che giro!" });
+  obstacles.push({ x: cx, z: cz, r: 8.5 });
+}
+// ruota panoramica: cabine che girano nel piano verticale, perpendicolare al molo
+{
+  const cx = 196, cz = 170, hub = 18, R = 13, N = 8, SPD = 0.18;
+  const wheel = new THREE.Group(); wheel.position.set(cx, hub, cz); scene.add(wheel);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.22, 6, 40), M(0xff4fa3)); rim.rotation.y = Math.PI / 2; wheel.add(rim);
+  const spokes = new THREE.Group(); wheel.add(spokes);
+  for (let k = 0; k < 4; k++) { const s = new THREE.Mesh(B(0.1, R * 2, 0.1), M(0xf4efe6)); s.rotation.x = k * Math.PI / 4; spokes.add(s); }
+  pierRod([cx, PIER.deck, cz - 5], [cx, hub, cz], 0.35, 0xf4efe6);     // le due gambe del traliccio
+  pierRod([cx, PIER.deck, cz + 5], [cx, hub, cz], 0.35, 0xf4efe6);
+  obstacles.push({ x: cx, z: cz - 5, r: 0.6 }, { x: cx, z: cz + 5, r: 0.6 });
+  const cabins = [];
+  for (let k = 0; k < N; k++) {
+    const g = new THREE.Group(); scene.add(g); cabins.push(g);
+    const col = [0x22e1ff, 0xffe74c, 0xff4fa3, 0x7cff6b][k % 4];
+    add(B(2.2, 0.15, 2.2), col, 0, -1.5, 0, g);          // pavimento
+    add(B(2.4, 0.15, 2.4), col, 0, 0.6, 0, g);           // tetto
+    add(B(0.1, 1.6, 2.2), 0xffffff, -1.1, -0.7, 0, g);   // fianchi
+    add(B(0.1, 1.6, 2.2), 0xffffff, 1.1, -0.7, 0, g);
+    add(B(2.2, 1.6, 0.1), 0xffffff, 0, -0.7, -1.1, g);   // schienale
+  }
+  const seatAt = (i, t) => {
+    const a = t * SPD + i / N * TAU;
+    return { x: cx, y: hub - R * Math.sin(a) - 1.4, z: cz + R * Math.cos(a), ry: 0 };
+  };
+  RIDES.push({ name: "Ruota panoramica", icon: "🎡", cx, cz, reach: 9, cost: 8, dur: 24, min: 20, fun: 25, energy: -2, seats: N,
+    seat: seatAt, exit: { x: cx - 7, z: cz },
+    animate: t => { spokes.rotation.x = t * SPD; cabins.forEach((g, k) => { const s = seatAt(k, t); g.position.set(s.x, s.y + 1.4, s.z); }); },
+    start: "Entri nella cabina: la ruota sale piano e il mare si allarga sotto di te!", end: "Scendi dalla ruota: dall'alto si vede tutta South Beach." });
+}
+// tazze: piatti che girano in tondo sotto una tettoia, e ogni tazza gira su sé stessa
+{
+  const cx = 222, cz = 170, R = 3.6, N = 5, base = PIER.deck + 0.4;
+  add(new THREE.CylinderGeometry(7, 7, 0.4, 28), 0xffb3cf, cx, PIER.deck + 0.2, cz);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; add(new THREE.CylinderGeometry(0.1, 0.1, 3.2, 6), 0xf4efe6, cx + 6.2 * Math.cos(a), base + 1.6, cz + 6.2 * Math.sin(a)); }
+  add(new THREE.ConeGeometry(7.6, 2.2, 24), 0xff7eb6, cx, base + 4.7, cz);
+  const seatAt = (i, t) => {
+    const th = i / N * TAU + t * 0.45, sp = t * 1.1 * (i % 2 ? -1 : 1);
+    return { x: cx + R * Math.cos(th), y: base + 0.1, z: cz + R * Math.sin(th), ry: sp };
+  };
+  const cups = [];
+  for (let k = 0; k < N; k++) {
+    const g = new THREE.Group(); scene.add(g); cups.push(g);
+    const col = [0xff4fa3, 0x22e1ff, 0xffe74c, 0x7cff6b, 0xb388ff][k];
+    add(new THREE.CylinderGeometry(1.25, 1.25, 0.12, 16), 0xffffff, 0, 0.06, 0, g);    // piattino
+    add(new THREE.CylinderGeometry(1.0, 0.75, 0.9, 16), col, 0, 0.55, 0, g);           // tazza
+    add(new THREE.TorusGeometry(0.3, 0.07, 6, 12), col, 1.0, 0.55, 0, g);              // manico
+  }
+  RIDES.push({ name: "Tazze", icon: "☕", cx, cz, reach: 10, cost: 4, dur: 12, min: 12, fun: 18, energy: -3, seats: N,
+    seat: seatAt, exit: { x: cx, z: cz - 10 },
+    animate: t => cups.forEach((g, k) => { const s = seatAt(k, t); g.position.set(s.x, base, s.z); g.rotation.y = s.ry; }),
+    start: "Ti siedi nella tazza: il piatto gira e la tazza gira con lui!", end: "Scendi dalle tazze: un po' di capogiro, ma tanto buon umore." });
+  obstacles.push({ x: cx, z: cz, r: 7.6 });
 }
 
 // ---- Delfini e squali: nuotano in cerchio nel mare aperto (solo decorativi, nessuna collisione) ----
@@ -1980,7 +2150,7 @@ for (const [x, a, b] of [[-18.75, "#f6e7d8", "#eed6c2"], [-1.25, "#f6e7d8", "#ee
   floorRect(x - 4.25, x + 4.25, -250, 250, new THREE.MeshStandardMaterial({ map: texFrom(cv, 4.25, 250), roughness: 0.9 }), 0.02);
 }
 for (let z = -244; z < 248; z += 22) {
-  for (const [x, oz] of [[-1.5, 11], [-18.5, 0], [-81.5, 16], [-98.5, 5]]) if (!nearCross(z + oz) && !nearPalm(x, z + oz, 2)) addPot(x, z + oz);
+  for (const [x, oz] of [[-1.5, 11], [-18.5, 0], [-81.5, 16], [-98.5, 5]]) if (!nearCross(z + oz) && !nearPalm(x, z + oz, 2) && !(x === -98.5 && z + oz > GARAGE.z0 - 4 && z + oz < GARAGE.z1 + 4)) addPot(x, z + oz);
 }
 
 // ---- carretto dei gelati e punti panoramici a Lummus Park ----
@@ -2455,6 +2625,12 @@ places.forEach(pl => {
   el.className = "label"; el.textContent = "⚓ Porto di South Beach";
   document.body.appendChild(el);
   OUTDOOR.labels.push({ el, x: 197, y: 6, z: 56, max: 110 });
+}
+{ // etichetta del molo
+  const el = document.createElement("div");
+  el.className = "label"; el.textContent = "🎡 Molo Luna Park";
+  document.body.appendChild(el);
+  OUTDOOR.labels.push({ el, x: 140, y: 8, z: 170, max: 110 });
 }
 
 // ================= PASSAGGIO NEL MURALE =================
@@ -4156,6 +4332,7 @@ function nearestHotspot() {
 }
 // cosa succede premendo E adesso (usato anche per il suggerimento in alto)
 function currentAction() {
+  if (riding) return { text: `${riding.rd.icon} Sei sulla ${riding.rd.name}: goditi il giro!`, run: () => {} };
   if (sailing) return { text: "Premi <b>E</b> per lasciare il timone", run: leaveHelm };
   if (driving) return { text: "Premi <b>E</b> per scendere dalla macchina", run: exitCar };
   if (sitting && sitting.st.act) { const a = sitting.st.act(); if (a) return a; }
@@ -4182,6 +4359,8 @@ function currentAction() {
     return why ? { text: `Postazione del bagnino: ${why}`, run: () => log(`Non puoi iniziare il turno: ${why}.`) }
       : { text: `Premi <b>E</b>: inizia il turno da bagnino ($${JOBS.Bagnino.pay})`, run: () => startShift("Bagnino") };
   }
+  const ride = nearestRide();
+  if (ride) return { text: `${ride.icon} Premi <b>E</b> per salire: ${ride.name} ($${ride.cost})`, run: () => boardRide(ride) };
   if (nearHelm()) return { text: "Premi <b>E</b> per metterti al timone", run: () => takeHelm(player.onBoat) };
   if (player.onBoat) return { text: "Premi <b>E</b> per tuffarti in mare", run: jumpOff };
   const court = COURTS.find(c => c.inside());
@@ -4412,6 +4591,7 @@ function drawMinimap() {
     mctx.fillStyle = "#1b1640"; mctx.fillText(PLACE_ICON[pl.id] || "•", px, pz + 0.5);
   });
   mctx.fillText("⚓", mapX(197), mapZ(95) + 0.5);   // il porto, a est della spiaggia
+  mctx.fillText("🎡", mapX(190), mapZ(170) + 0.5); // il molo con le giostre
   npcs.forEach(n => { mctx.fillStyle = n.friend ? "#ff4fa3" : "#ffffff"; mctx.beginPath(); mctx.arc(mapX(n.g.position.x), mapZ(n.g.position.z), 1.8, 0, TAU); mctx.fill(); });
   drawPatrolPoints();
   drawArrow(mapX(player.position.x), mapZ(player.position.z));
@@ -4920,7 +5100,7 @@ const SWIM_X = 150;                 // oltre questa linea (sul mare) si nuota; p
 const DECK_Y = 1.0;                 // altezza del ponte sopra la linea dell'acqua
 const SWIM_TILT = 1.35;             // corpo steso in avanti, a pancia in giù
 const DECK = { hx: 4.3, hz: 1.2 }, CABIN = { cx: -0.5, hx: 2.35, hz: 1.25 };   // coordinate locali della barca
-function swimNow() { return world === OUTDOOR && !sitting && !driving && !player.onBoat && player.position.x > SWIM_X; }
+function swimNow() { return world === OUTDOOR && !sitting && !driving && !riding && !player.onBoat && player.position.x > SWIM_X && !onPier(player.position.x, player.position.z); }
 function swimY(x, z) { return WATER_BASE + Math.sin(elapsed * 0.6) * 0.12 + waveY(x, z, elapsed) + 0.1; }
 function swimAnim(moving) {        // bracciate e gambe: più veloci se stai nuotando in avanti
   const t = elapsed * (moving ? 7 : 2);
@@ -5075,8 +5255,8 @@ function update(dt) {
   intent.x = 0; intent.z = 0;
   const swim = swimNow();
   // se per qualsiasi motivo sei finito dentro un ostacolo (albero, palo, cassonetto...), ti riportiamo fuori
-  if (!paused && !sitting && !driving && !player.onBoat && blocked(player.position.x, player.position.z)) unstick();
-  if (!paused && !sitting && !driving && !sailing) {
+  if (!paused && !sitting && !driving && !riding && !player.onBoat && blocked(player.position.x, player.position.z)) unstick();
+  if (!paused && !sitting && !driving && !riding && !sailing) {
     const up = (keys.KeyW || keys.ArrowUp) ? 1 : 0;
     const down = (keys.KeyS || keys.ArrowDown) ? 1 : 0;
     const rt = (keys.KeyD || keys.ArrowRight) ? 1 : 0;
@@ -5091,7 +5271,7 @@ function update(dt) {
       intent.x = mx; intent.z = mz;
       const tired = state.energy < 10;
       run = swim ? 1 : (keys.ShiftLeft || keys.ShiftRight) && !tired ? 1.7 : tired ? 0.65 : 1;
-      const inWater = world === OUTDOOR && !player.onBoat && player.position.x > 142 ? (swim ? 0.5 : 0.55) : 1;
+      const inWater = world === OUTDOOR && !player.onBoat && player.position.x > 142 && !onPier(player.position.x, player.position.z) ? (swim ? 0.5 : 0.55) : 1;
       const sp = 9 * run * inWater * dt;
       const nx = player.position.x + mx * sp;
       const nz = player.position.z + mz * sp;
@@ -5102,9 +5282,12 @@ function update(dt) {
     }
   }
   if (player.onBoat) constrainDeck(x0, z0);
+  if (riding) updateRide(dt);   // sulla giostra posizione e altezza le decide la giostra
   checkPortal();
   if (sitting) player.position.y = sitting.st.y;
+  else if (riding) { /* già posizionato da updateRide */ }
   else if (player.onBoat) player.position.y = player.onBoat.g.position.y + DECK_Y;
+  else if (world === OUTDOOR && onPier(player.position.x, player.position.z)) player.position.y = pierY(player.position.x, player.position.z);
   else if (swim) player.position.y = swimY(player.position.x, player.position.z);
   else player.position.y = world === OUTDOOR ? groundY(player.position.x) : 0;
   if (swim) swimAnim(moving); else animateHuman(P, moving, dt, run);
@@ -5124,12 +5307,13 @@ function update(dt) {
   updatePeds(dt);
   petTick(dt);
   updateCars(dt);
+  RIDES.forEach(rd => rd.animate(elapsed));   // le giostre girano sempre
   if (world === OUTDOOR) { updateWater(elapsed); outdoorTicks.forEach(f => f(elapsed, dt)); }
   else world.ticks.forEach(f => f(elapsed, dt));
   clouds.forEach(c => { c.position.z += dt * 2.5; if (c.position.z > 700) c.position.z = -700; });
 
   // a piedi o in macchina (non da seduti né in barca) la vista è in prima persona
-  const fpOn = firstPerson && !sitting && !player.onBoat && !sailing;
+  const fpOn = firstPerson && !sitting && !riding && !player.onBoat && !sailing;
   player.visible = !driving && !fpOn;
   if (driving) driving.g.visible = !fpOn;
   const dx = Math.sin(yaw) * Math.cos(pitch), dy = Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
@@ -5929,6 +6113,7 @@ function photoSubject() {
     for (const hs of world.hotspots) if (hs.photo) { const d = Math.hypot(hs.x - player.position.x, hs.z - player.position.z); if (d < bd) { bd = d; best = hs; } }
     return best ? { n: `${best.photo} (${D.name})`, e: best.pe || D.flag } : { n: `In giro per ${D.name}`, e: D.flag };
   }
+  if (world === OUTDOOR && onPier(player.position.x, player.position.z)) return { n: "Molo Luna Park", e: "🎡" };
   if (world === OUTDOOR) return player.position.x > 92 ? { n: "La spiaggia di South Beach", e: "🏖" } : { n: "Ocean Drive, Miami", e: "🌴" };
   return { n: currentPlace.name, e: "📍" };
 }
@@ -6659,6 +6844,7 @@ function loadGame(i) {
   const data = readSlot(i);
   if (!data) return;
   if (sitting) standUp();
+  if (riding) { riding = null; P.pose = null; }
   closePanel();
   fadeTo(() => {
     const st = data.state;
