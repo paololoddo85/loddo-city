@@ -359,6 +359,7 @@
       <h3>Novità</h3>
       <div class="changes">
         <p><b>1.42.0</b> · <b>Recinzione dell'aeroporto</b>: il lato aria è chiuso da una rete con tre cancelli (due su Alton Road, uno sulla strada a nord) e una garitta. I cancelli si aprono quando ti avvicini e si richiudono quando ti allontani: l'unico accesso per i viaggiatori è il terminal.</p>
+        <p><b>1.42.0</b> · <b>Parcheggio multipiano</b> con cinque piani: rampe in salita e in discesa. Le auto del traffico salgono fino a un piano a caso e tornano a terra; anche la tua auto può salire e scendere, guidando sulle rampe.</p>
         <p><b>1.41.1</b> · Niente più <b>alberi e palme in mezzo alla strada</b>: il prato a ovest non attraversa più Alton Road, e alberi, palme e lampioni non vengono piazzati sulla carreggiata agli incroci.</p>
         <p><b>1.41.0</b> · <b>Guardrail</b> sul lungomare: tra la fine delle strade e il muretto, a nord e a sud, una barriera metallica separa le auto dalla sabbia. Le auto non arrivano più sulla spiaggia vicino al mare.</p>
         <p><b>1.40.0</b> · Con la <b>barca</b> puoi <b>circumnavigare l'isola</b>: il mare si estende intorno a tutta la costa, anche a ovest e a nord, e la barca si ferma solo contro la riva. Se ti tuffi dalla barca sul lato ovest, nuoti nel mare come dal lato est.</p>
@@ -1091,7 +1092,25 @@ places.forEach(pl => {
 // parcheggio multipiano sul lato ovest di Washington Ave: le auto ci entrano, spariscono dentro e riescono dall'altro cancello
 const GARAGE = { x0: -124, x1: -103, z0: -84, z1: -36, floors: 5, fh: 4.2, gateN: -74, gateS: -46 };
 (reserved.washW = reserved.washW || []).push([GARAGE.z0 - 2, GARAGE.z1 + 2]);
-solids.push({ x: (GARAGE.x0 + GARAGE.x1) / 2, z: (GARAGE.z0 + GARAGE.z1) / 2, w: GARAGE.x1 - GARAGE.x0, d: GARAGE.z1 - GARAGE.z0, h: GARAGE.floors * GARAGE.fh });
+// colonne delle rampe: a salire (XU) e a scendere (XD); le bocche sono i due lati del varco, nord (z -68) e sud (z -44)
+const GX = { XU: -120, XD: -115.5, HW: 1.7 };   // centro delle colonne e mezza larghezza del varco nelle solette
+const GZ = { N: -68, S: -44 };
+const GL = -108.5;                             // corsia di ingresso a terra, tra il varco delle rampe e il muro est
+const GARAGE_H = GARAGE.floors * GARAGE.fh;
+// muri invisibili: il cancello est è aperto solo tra gateN e gateS
+const gWall = (x, z, w, d) => solids.push({ x, z, w, d, h: GARAGE_H });
+gWall(GARAGE.x0 - 0.5, (GARAGE.z0 + GARAGE.z1) / 2, 1, GARAGE.z1 - GARAGE.z0 + 2);
+gWall((GARAGE.x0 + GARAGE.x1) / 2, GARAGE.z0 - 0.5, GARAGE.x1 - GARAGE.x0, 1);
+gWall((GARAGE.x0 + GARAGE.x1) / 2, GARAGE.z1 + 0.5, GARAGE.x1 - GARAGE.x0, 1);
+gWall(GARAGE.x1 - 0.5, (GARAGE.z0 + GARAGE.gateN) / 2, 1, GARAGE.gateN - GARAGE.z0);
+gWall(GARAGE.x1 - 0.5, (GARAGE.gateS + GARAGE.z1) / 2, 1, GARAGE.z1 - GARAGE.gateS);
+// quota di un piano (0 = terra): l'auto appoggia sulla soletta, 0.2 sopra il centro della soletta
+const gDeckY = k => k > 0 ? k * GARAGE.fh + 0.2 : 0;
+// bocca della rampa al piano k: i piani dispari finiscono a nord, quelli pari (e la terra) a sud
+const gMouth = k => k % 2 ? GZ.N : GZ.S;
+const gInHole = z => z > GZ.N && z < GZ.S;                      // fascia delle rampe
+const gStrip = x => Math.abs(x - GX.XU) < GX.HW ? GX.XU : Math.abs(x - GX.XD) < GX.HW ? GX.XD : null;
+const gInside = (x, z) => x > GARAGE.x0 - 2 && x < GARAGE.x1 + 2 && z > GARAGE.z0 - 2 && z < GARAGE.z1 + 2;
 let hotelIdx = 0;
 for (const sn in STRIPS) for (const [b0, b1] of BLOCKS) {
   let zc = b0 + 1;
@@ -1692,14 +1711,26 @@ let exitingPeds = [];   // chi scende dall'auto in sosta: se ne va dopo un po'
 function buildGarage() {
   const G = GARAGE, cx = (G.x0 + G.x1) / 2, cz = (G.z0 + G.z1) / 2, W = G.x1 - G.x0, L = G.z1 - G.z0, H = G.floors * G.fh;
   const conc = 0xd9d4c7, wall = 0xf1ead9;
-  for (let k = 1; k <= G.floors; k++) add(B(W, 0.4, L), conc, cx, k * G.fh, cz);          // solette e tetto; il piano terra è aperto
-  for (const x of [G.x0 + 0.5, G.x1 - 0.5]) for (const z of [G.z0 + 0.5, cz, G.z1 - 0.5]) add(B(0.8, H, 0.8), wall, x, H / 2, z);
-  for (let k = 1; k < G.floors; k++) for (const x of [G.x0 + 0.15, G.x1 - 0.15]) add(B(0.25, 1.1, L), wall, x, k * G.fh + 0.55, cz);
-  for (let lvl = 0; lvl < G.floors; lvl++) for (let z = G.z0 + 3; z < G.z1 - 2; z += 3.6) {   // auto parcheggiate ai piani (solo decorazione)
-    if (Math.random() < 0.45) continue;
-    const c = buildCar(CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)], false);
-    c.position.set(cx, lvl * G.fh + (lvl ? 0.2 : 0), z); scene.add(c);
+  // solette a pezzi: ogni piano ha due varchi (colonne XU e XD) nella fascia delle rampe, così le rampe passano attraverso
+  const xs = [G.x0, GX.XU - GX.HW, GX.XU + GX.HW, GX.XD - GX.HW, GX.XD + GX.HW, G.x1];
+  const zs = [G.z0, GZ.N, GZ.S, G.z1];
+  for (let k = 1; k <= G.floors; k++)
+    for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
+      if ((i === 1 || i === 3) && j === 1) continue;   // varco della rampa
+      const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
+      add(B(xb - xa, 0.4, zb - za), conc, (xa + xb) / 2, k * G.fh, (za + zb) / 2);
+    }
+  // rampe: un passaggio per ogni coppia di piani consecutivi, in salita (XU) e in discesa (XD); sono inclinate di fh su 24 di lunghezza
+  const run = Math.abs(GZ.S - GZ.N), len = Math.hypot(run, G.fh), ang = Math.atan2(G.fh, run);
+  for (let j = 1; j <= G.floors; j++) {
+    const zA = gMouth(j - 1), zB = gMouth(j), yMid = (gDeckY(j - 1) + gDeckY(j)) / 2 - 0.2;
+    for (const col of [GX.XU, GX.XD]) {
+      const r = add(B(3.1, 0.4, len), 0xc9c2b0, col, yMid, (zA + zB) / 2);
+      r.rotation.x = -ang * Math.sign(zB - zA);
+    }
   }
+  for (const x of [G.x0 + 0.5, G.x1 - 0.5]) for (const z of [G.z0 + 0.5, G.z1 - 0.5]) add(B(0.8, H, 0.8), wall, x, H / 2, z);
+  for (let k = 1; k < G.floors; k++) for (const x of [G.x0 + 0.15, G.x1 - 0.15]) add(B(0.25, 1.1, L), wall, x, k * G.fh + 0.55, cz);
   const cv = makeCanvas(256, 64, g => { g.fillStyle = "#1d3557"; g.fillRect(0, 0, 256, 64); g.fillStyle = "#ffe74c"; g.font = "bold 36px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("PARCHEGGIO", 128, 34); });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.5), new THREE.MeshBasicMaterial({ map: texFrom(cv, 1, 1) }));
   sign.position.set(G.x1 + 0.2, H + 1.8, cz); sign.rotation.y = Math.PI / 2; scene.add(sign);
@@ -4926,7 +4957,7 @@ function nearestCar() {
   return best;
 }
 function enterCar(c) {
-  driving = c; c.driven = true; c.parked = false;
+  driving = c; c.driven = true; c.parked = false; gar = { lvl: 0, ramp: null };
   if (c.solid) { world.solids.splice(world.solids.indexOf(c.solid), 1); c.solid = null; }   // mentre guidi l'auto non blocca te stesso
   c.heading = c.g.rotation.y; c.speed = 0;
   player.visible = false; dist = 15;
@@ -4934,6 +4965,7 @@ function enterCar(c) {
   log("Sei al volante! W accelera, S frena e fa retromarcia, A/D sterza, Shift turbo, E per scendere.");
 }
 function exitCar() {
+  if (gar.lvl > 0 || gar.ramp) { log("Non puoi scendere qui: sei su una rampa o in un piano del garage."); return; }
   const c = driving, a = c.heading, x = c.g.position.x, z = c.g.position.z;
   const lx = -Math.sin(a), lz = -Math.cos(a), fx = Math.cos(a), fz = -Math.sin(a);
   const spots = [[x + lx * 2.5, z + lz * 2.5], [x - lx * 2.5, z - lz * 2.5], [x - fx * 4.6, z - fz * 4.6], [x + fx * 4.6, z + fz * 4.6]];
@@ -4971,7 +5003,7 @@ function carBlocked(c, x, z, a, dir) {
   // macchine e persone bloccano solo se ti stai avvicinando
   const ox = c.g.position.x, oz = c.g.position.z;
   const closer = (p, r) => Math.hypot(p.x - x, p.z - z) < r && Math.hypot(p.x - x, p.z - z) < Math.hypot(p.x - ox, p.z - oz);
-  for (const o of activeCars()) if (o !== c && closer(o.g.position, 7.4)) return true;
+  for (const o of activeCars()) if (o !== c && !o.gRoute && closer(o.g.position, 7.4)) return true;   // le auto del garage sono su altri piani
   if (world === OUTDOOR) {
     for (const n of npcs) if (closer(n.g.position, 3.2)) return true;
     for (const p of peds) if (p.g.visible && closer(p.g.position, 3.2)) return true;
@@ -4997,18 +5029,23 @@ function driveCar(c, dt) {
   if (Math.abs(c.speed) < 0.05 && !up && !down) c.speed = 0;
   if (!paused) c.heading += (lf - rt) * Math.min(1, Math.abs(c.speed) / 5) * 1.8 * dt * Math.sign(c.speed);
   const a = c.heading, nx = c.g.position.x + Math.cos(a) * c.speed * dt, nz = c.g.position.z - Math.sin(a) * c.speed * dt;
-  if (c.speed !== 0 && carBlocked(c, nx, nz, a, Math.sign(c.speed))) c.speed = 0;
-  else c.g.position.set(nx, 0, nz);
+  if (gInside(nx, nz) || gar.lvl > 0 || gar.ramp) garageCarMove(c, nx, nz, dt);   // nel garage: piani, rampe e varchi
+  else {
+    c.g.rotation.order = "XYZ"; c.g.rotation.z = 0;
+    if (c.speed !== 0 && carBlocked(c, nx, nz, a, Math.sign(c.speed))) c.speed = 0;
+    else c.g.position.set(nx, 0, nz);
+  }
   const kmh = Math.round(Math.abs(c.speed) * 3.6), gear = c.speed < -0.3 ? "R" : c.speed > 0.3 ? "D" : "N";
   const sp = document.getElementById("speedo"), html = `<b class="${gear === "R" ? "rev" : ""}">${gear}</b> ${kmh} km/h`;
   if (sp.innerHTML !== html) sp.innerHTML = html;
-  c.g.rotation.y = a;
+  const h = c.heading;   // può essere cambiata dal garage (sulle rampe l'auto va dritta lungo la rampa)
+  c.g.rotation.y = h;
   // ruote che girano e leggero rollio in curva
   c.g.rotation.x = (lf - rt) * Math.min(1, Math.abs(c.speed) / 20) * 0.04;
-  player.position.set(c.g.position.x, 0, c.g.position.z);
-  player.rotation.y = Math.atan2(Math.cos(a), -Math.sin(a));
+  player.position.set(c.g.position.x, c.g.position.y, c.g.position.z);
+  player.rotation.y = Math.atan2(Math.cos(h), -Math.sin(h));
   if (!dragging && Math.abs(c.speed) > 1) {
-    const want = Math.atan2(-Math.cos(a), Math.sin(a)); // sempre dietro l'auto, anche in retromarcia
+    const want = Math.atan2(-Math.cos(h), Math.sin(h)); // sempre dietro l'auto, anche in retromarcia
     yaw += wrapAngle(want - yaw) * Math.min(1, dt * 2.2);
   }
 }
@@ -5267,6 +5304,87 @@ function turnAtJunction(c, q) {
   const baseX = c.axis === "x" ? c.pos : c.lane, baseZ = c.axis === "z" ? c.pos : c.lane;
   c.bl = { x: wx - baseX, z: wz - baseZ, r: wrapAngle(oldRot - Math.atan2(-hz, hx)) };
 }
+// ---- garage: rampe e piani ----
+let gar = { lvl: 0, ramp: null };   // dove sta l'auto del giocatore: piano (0 = terra) e rampa in corso
+const garageBusy = () => activeCars().some(o => o.gRoute) || (driving && gInside(driving.g.position.x, driving.g.position.z));
+// percorso di un'auto del traffico: entra a terra, sale fino al piano scelto (colonna XU), scende (colonna XD) ed esce
+function garageRoute(c) {
+  const T = 1 + Math.floor(Math.random() * GARAGE.floors);   // piano da raggiungere (1-5)
+  const R = [], P = (x, z, y, p) => R.push({ x, y, z, p: !!p });   // p: gira sul posto prima del punto successivo
+  const out = z => z === GZ.N ? GZ.N - 6 : GZ.S + 4;            // punto fuori dalla bocca, dove l'auto gira
+  const exitZ = c.dir > 0 ? GARAGE.gateS : GARAGE.gateN;
+  P(c.lane, c.pos, 0); P(GL, c.pos, 0, true); P(GL, out(GZ.S), 0, true); P(GX.XU, out(GZ.S), 0, true); P(GX.XU, GZ.S, 0);
+  let lvl = 0;
+  while (lvl < T) {                                              // salita sulla colonna XU
+    P(GX.XU, gMouth(lvl + 1), gDeckY(lvl + 1)); lvl++;
+    if (lvl < T) { P(GX.XU, out(gMouth(lvl)), gDeckY(lvl), true); P(GX.XU, gMouth(lvl), gDeckY(lvl)); }
+  }
+  P(GX.XU, out(gMouth(lvl)), gDeckY(lvl), true); P(GX.XD, out(gMouth(lvl)), gDeckY(lvl), true); P(GX.XD, gMouth(lvl), gDeckY(lvl));
+  while (lvl > 0) {                                              // discesa sulla colonna XD
+    P(GX.XD, gMouth(lvl - 1), gDeckY(lvl - 1)); lvl--;
+    if (lvl > 0) { P(GX.XD, out(gMouth(lvl)), gDeckY(lvl), true); P(GX.XD, gMouth(lvl), gDeckY(lvl)); }
+  }
+  P(GX.XD, out(GZ.S), 0, true); P(GL, out(GZ.S), 0, true); P(GL, exitZ, 0, true); P(GARAGE.x1 - 0.5, exitZ, 0);
+  return R;
+}
+function garagePose(c, pitch) {
+  c.g.position.set(c.gp.x, c.gp.y, c.gp.z);
+  c.g.rotation.order = "YZX"; c.g.rotation.y = c.gYaw; c.g.rotation.z = pitch; c.g.rotation.x = 0;
+}
+function garageStep(c, dt) {
+  const R = c.gRoute, p = c.gp;
+  if (c.gi >= R.length) { c.gRoute = null; c.gp = null; c.gPivot = false; c.g.rotation.order = "XYZ"; c.g.rotation.z = 0; c.g.position.y = 0; leaveGarage(c); return; }
+  const t = R[c.gi];
+  if (c.gPivot) {                                                // gira sul posto verso il punto successivo
+    const want = Math.atan2(-(t.z - p.z), t.x - p.x), diff = wrapAngle(want - c.gYaw), st = 3.2 * dt;
+    c.gYaw = Math.abs(diff) <= st ? want : c.gYaw + Math.sign(diff) * st;
+    if (Math.abs(wrapAngle(want - c.gYaw)) < 0.02) c.gPivot = false;
+    garagePose(c, 0);
+    return;
+  }
+  const dx = t.x - p.x, dy = t.y - p.y, dz = t.z - p.z, dist = Math.hypot(dx, dy, dz);
+  const ramp = Math.abs(dy) > 0.01, step = (ramp ? 5 : 7) * dt;
+  if (dist <= step) {
+    p.x = t.x; p.y = t.y; p.z = t.z; c.gi++;
+    if (t.p && c.gi < R.length) c.gPivot = true;
+  } else { p.x += dx / dist * step; p.y += dy / dist * step; p.z += dz / dist * step; }
+  if (Math.hypot(dx, dz) > 0.01) c.gYaw = Math.atan2(-dz, dx);
+  garagePose(c, ramp ? Math.atan2(dy, Math.hypot(dx, dz)) : 0);
+}
+// l'auto del giocatore: sulla rampa va lungo la rampa (t da 0 a 1); fuori dal varco guida libera nei piani
+function rampPose(c) {
+  const R = gar.ramp, yA = gDeckY(R.lo), yB = gDeckY(R.hi), L = Math.abs(R.zB - R.zA);
+  c.g.position.set(R.col, yA + R.t * (yB - yA), R.zA + R.t * (R.zB - R.zA));
+  c.g.rotation.order = "YZX"; c.g.rotation.z = R.dir * Math.atan2(yB - yA, L); c.g.rotation.x = 0;
+  c.heading = R.dir * Math.sign(R.zB - R.zA) > 0 ? -Math.PI / 2 : Math.PI / 2;   // va dritto lungo la rampa
+}
+function garageCarMove(c, nx, nz, dt) {
+  const ox = c.g.position.x, oz = c.g.position.z, stop = () => { c.speed = 0; };
+  if (gar.ramp) {
+    const R = gar.ramp, L = Math.abs(R.zB - R.zA);
+    R.t += R.dir * c.speed * dt / L;
+    if (R.t >= 0 && R.t <= 1) { rampPose(c); return; }
+    const top = R.t > 1, m = top ? R.zB : R.zA;                   // oltre una bocca: torna sul piano
+    gar.lvl = top ? R.hi : R.lo; gar.ramp = null;
+    c.g.position.set(R.col, gDeckY(gar.lvl), m + (m === GZ.N ? -0.9 : 0.9));
+    c.g.rotation.order = "YZX"; c.g.rotation.z = 0; c.g.rotation.x = 0;
+    return;
+  }
+  const s = gStrip(nx);
+  if (s !== null && gInHole(nz)) {                                // entra nel varco: solo dalla bocca giusta, con l'auto al piano giusto
+    if (gInHole(oz)) return stop();                             // già nella fascia: niente ingresso di fianco
+    const m = oz <= GZ.N ? GZ.N : GZ.S, up = s === GX.XU;
+    if (gMouth(gar.lvl) !== m || (up ? gar.lvl >= GARAGE.floors : gar.lvl <= 0)) return stop();
+    const lo = up ? gar.lvl : gar.lvl - 1, hi = up ? gar.lvl + 1 : gar.lvl;
+    gar.ramp = { col: s, lo, hi, zA: gMouth(lo), zB: gMouth(hi), dir: up ? 1 : -1, t: up ? 0 : 1 };
+    rampPose(c);
+    return;
+  }
+  if (gar.lvl > 0 && nx > GARAGE.x1 - 1) return stop();          // ai piani non si esce dal lato aperto
+  if (c.speed !== 0 && carBlocked(c, nx, nz, c.heading, Math.sign(c.speed))) return stop();
+  c.g.position.set(nx, gar.lvl > 0 ? gDeckY(gar.lvl) : 0, nz);
+  c.g.rotation.order = "XYZ"; c.g.rotation.z = 0;
+}
 function updateCars(dt) {
   const list = activeCars();
   const stops = list.filter(o => (o.parked || o.driven || o.bayPark) && !o.inGarage).map(o => o.g.position);
@@ -5275,14 +5393,16 @@ function updateCars(dt) {
   for (const c of list) {
     if (c.driven) { driveCar(c, dt); continue; }
     if (c.parked) continue;
-    if (c.inGarage) { if ((c.gT -= dt) <= 0) leaveGarage(c); continue; }
+    if (c.gRoute) { garageStep(c, dt); continue; }
     // cambio di corsia morbido: ingresso nel parcheggio, inversione a U
     if (c.laneTo !== undefined) {
       c.lane += (c.laneTo - c.lane) * Math.min(1, dt * 2.5);
       if (Math.abs(c.laneTo - c.lane) < 0.02) { c.lane = c.laneTo; c.laneTo = undefined; }
     }
-    if (c.enteringGarage && c.lane < GARAGE.x1 - 0.5) {          // è dentro: sparisce finché non riesce
-      c.enteringGarage = false; c.inGarage = true; c.laneTo = undefined; c.g.visible = false; c.gT = 6 + Math.random() * 10;
+    if (c.enteringGarage && c.lane < GARAGE.x1 - 0.5) {          // è dentro: percorre le rampe fino al piano scelto e riesce
+      c.enteringGarage = false; c.inGarage = true; c.laneTo = undefined; c.g.visible = true;
+      c.gRoute = garageRoute(c); c.gi = 1; c.gPivot = false; c.gp = { ...c.gRoute[0] };
+      c.gYaw = c.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
       continue;
     }
     const hx = c.axis === "x" ? c.dir : 0, hz = c.axis === "z" ? c.dir : 0;
@@ -5308,7 +5428,7 @@ function updateCars(dt) {
       const d = ahead(c.dir > 0 ? GARAGE.gateN : GARAGE.gateS);
       if (d > 0 && d < 14) {
         if (c.gDecision === undefined) c.gDecision = Math.random() < 0.45;
-        if (c.gDecision) { c.gDecision = null; c.enteringGarage = true; c.laneTo = GARAGE.x1 - 7; }
+        if (c.gDecision) { c.gDecision = null; if (!garageBusy()) { c.enteringGarage = true; c.laneTo = GL; } }   // un'auto alla volta nel garage
       } else c.gDecision = undefined;
     }
     let target = c.bayPark ? 0 : Math.abs(c.sp);
@@ -5572,6 +5692,7 @@ function update(dt) {
   else if (player.onBoat) player.position.y = player.onBoat.g.position.y + DECK_Y;
   else if (world === OUTDOOR && onPier(player.position.x, player.position.z)) player.position.y = pierY(player.position.x, player.position.z);
   else if (swim) player.position.y = swimY(player.position.x, player.position.z);
+  else if (driving) player.position.y = driving.g.position.y;   // in auto: la quota la decide il garage (rampe e piani)
   else player.position.y = world === OUTDOOR ? groundY(player.position.x) : 0;
   if (swim) swimAnim(moving); else animateHuman(P, moving, dt, run);
   if (!sitting) player.rotation.x += ((swim ? SWIM_TILT : 0) - player.rotation.x) * Math.min(1, dt * 8);
@@ -5604,7 +5725,7 @@ function update(dt) {
     // occhi del personaggio, o posto di guida (un po' avanti, verso il parabrezza)
     if (driving) {
       const a = driving.heading;
-      camWanted.set(player.position.x + Math.cos(a) * 0.25, 1.2, player.position.z - Math.sin(a) * 0.25);
+      camWanted.set(player.position.x + Math.cos(a) * 0.25, 1.2 + driving.g.position.y, player.position.z - Math.sin(a) * 0.25);
     } else camWanted.set(player.position.x, player.position.y + 1.6, player.position.z);
     camTarget.set(camWanted.x - dx * 10, camWanted.y - dy * 10, camWanted.z - dz * 10);
     camera.position.copy(camWanted);
